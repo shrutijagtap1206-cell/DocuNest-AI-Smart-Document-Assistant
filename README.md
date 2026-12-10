@@ -12,15 +12,26 @@ DocuNest-AI is a local-first, generic multi-document RAG assistant for PDF, DOCX
 ## Setup
 ```bash
 python -m venv .venv
+# Linux/macOS
 source .venv/bin/activate
-pip install -r requirements.txt
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# Linux/macOS
 cp .env.example .env
+# Windows PowerShell
+Copy-Item .env.example .env
+
+# Install Ollama separately, then verify it is running
 ollama pull qwen2.5:1.5b-instruct
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 ## Try Phase 1
-1. Start Ollama: `ollama serve`
+1. Start Ollama in a separate terminal: `ollama serve`
 2. Pull the model: `ollama pull qwen2.5:1.5b-instruct`
 3. Upload a PDF in the sidebar and press **Process Document**.
 4. Ask a question in the chat. Expand **Show Sources** to verify document/page citations.
