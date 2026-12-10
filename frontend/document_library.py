@@ -15,6 +15,20 @@ def render_document_library(documents: list[dict], db: Database, store: VectorSt
     name_to_id = {doc["doc_name"]: doc["doc_id"] for doc in documents}
     selected_ids = [name_to_id[name] for name in selected_names]
 
+    categories = sorted(
+        {doc["category"] for doc in documents if doc.get("category")}
+    )
+    category_filter = st.sidebar.selectbox(
+        "Filter by category",
+        ["All"] + categories,
+    )
+    if category_filter != "All":
+        selected_ids = [
+            doc["doc_id"]
+            for doc in documents
+            if doc.get("category") == category_filter
+        ]
+
     for doc in documents:
         cols = st.sidebar.columns([4, 1])
         cols[0].caption(doc["doc_name"])

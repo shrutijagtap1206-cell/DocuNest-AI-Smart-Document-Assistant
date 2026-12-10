@@ -37,3 +37,13 @@ Run `python -m evaluation.run_evaluation`. Results are written to
 Use the feature modules under `features/` for summarization, key-point extraction,
 document comparison, quiz generation, structured extraction, version diff, OCR,
 cross-encoder reranking, and standalone query rewriting.
+
+## Phase 5
+The app includes persistent chat history, document-level filters, document
+removal, logging in `storage/docunest.log`, demo steps, and deployment notes.
+
+## Phase 6
+The **Analyze** sidebar supports sentiment, editable-label classification,
+and translation. Translation preserves page references and warns that a 1.5B
+model may produce lower-quality translations. Classification categories are
+stored in SQLite and available in the document category filter.

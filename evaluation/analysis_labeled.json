@@ -1,0 +1,12 @@
+{
+  "sentiment": [
+    {"text": "Excellent service and a wonderful experience.", "label": "positive"},
+    {"text": "The package arrived on time.", "label": "neutral"},
+    {"text": "The product failed and support was poor.", "label": "negative"}
+  ],
+  "classification": [
+    {"text": "Invoice number 123, total amount due.", "label": "invoice"},
+    {"text": "Terms and conditions of this agreement.", "label": "contract"},
+    {"text": "Abstract and methodology from the study.", "label": "research paper"}
+  ]
+}

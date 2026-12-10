@@ -3,17 +3,23 @@ import uuid
 import streamlit as st
 
 from backend.rag_pipeline import answer_question
+from backend.logging_setup import configure_logging
 from backend.vector_store import VectorStore
 from database.db import Database
 from frontend.chat import render_sources
 from frontend.document_library import render_document_library
 from frontend.sidebar import render_sidebar
 from frontend.upload import process_document
+from features.document_classifier import classify_document
+from features.sentiment_analyzer import analyze_sentiment
+from features.translator import translate_pages
 
 
 st.set_page_config(page_title="DocuNest-AI", layout="wide")
 st.title("DocuNest-AI")
 st.caption("Local-first grounded document assistant")
+
+logger = configure_logging("storage")
 
 db = Database()
 store = VectorStore()
@@ -21,6 +27,11 @@ if "conversation_id" not in st.session_state:
     st.session_state.conversation_id = str(uuid.uuid4())
 if "messages" not in st.session_state:
     st.session_state.messages = []
+
+if st.sidebar.button("New Conversation"):
+    st.session_state.conversation_id = str(uuid.uuid4())
+    st.session_state.messages = []
+    st.rerun()
 
 uploads, process = render_sidebar()
 if process:
@@ -39,6 +50,61 @@ if process:
 
 documents = db.list_documents()
 selected_ids = render_document_library(documents, db, store)
+
+st.sidebar.subheader("Analyze")
+analysis = st.sidebar.selectbox("Analysis", ["None", "Sentiment", "Classify", "Translate"])
+analysis_doc_name = st.sidebar.selectbox(
+    "Document",
+    [doc["doc_name"] for doc in documents],
+    disabled=not documents or analysis == "None",
+) if documents else None
+
+if analysis != "None" and analysis_doc_name:
+    analysis_doc = next(doc for doc in documents if doc["doc_name"] == analysis_doc_name)
+    chunk_rows = db.get_document_chunks(analysis_doc["doc_id"])
+    pages = {}
+    for chunk in chunk_rows:
+        pages.setdefault(chunk["page"], [])
+        pages[chunk["page"]].append(chunk["text"])
+    page_rows = [{"page": page, "text": "\n".join(parts)} for page, parts in sorted(pages.items())]
+
+    if analysis == "Sentiment" and st.sidebar.button("Run Sentiment"):
+        try:
+            result = analyze_sentiment(page_rows)
+            st.sidebar.success(f"{result.tone.title()}: {result.reason}")
+            for quote in result.supporting_quotes:
+                st.sidebar.caption(f"Page {quote.page}: {quote.quote}")
+        except Exception as exc:
+            st.sidebar.error(str(exc))
+
+    if analysis == "Classify":
+        labels_text = st.sidebar.text_input(
+            "Labels",
+            "invoice, contract, research paper, email, manual, report",
+        )
+        if st.sidebar.button("Run Classification"):
+            labels = [label.strip() for label in labels_text.split(",") if label.strip()]
+            try:
+                result = classify_document("\n".join(row["text"] for row in page_rows), labels)
+                db.set_category(analysis_doc["doc_id"], result.category)
+                st.sidebar.success(
+                    f"{result.category} ({result.confidence:.0%}): {result.reason}"
+                )
+                st.rerun()
+            except Exception as exc:
+                st.sidebar.error(str(exc))
+
+    if analysis == "Translate":
+        language = st.sidebar.selectbox("Language", ["English", "Hindi", "Marathi"])
+        if st.sidebar.button("Translate"):
+            try:
+                result = translate_pages(page_rows, language)
+                for page in result.pages:
+                    st.sidebar.markdown(f"**Page {page.page}**")
+                    st.sidebar.write(page.text)
+                st.sidebar.warning(result.warning)
+            except Exception as exc:
+                st.sidebar.error(str(exc))
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -66,4 +132,5 @@ if question:
             )
             db.add_chat(st.session_state.conversation_id, "assistant", result["answer"])
         except RuntimeError as exc:
+            logger.error("RAG request failed: %s", exc)
             st.error(str(exc))

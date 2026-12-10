@@ -30,6 +30,7 @@ def generate_answer(context_chunks: list[dict], question: str) -> str:
     )
     prompt = (
         "Answer only from the context below. "
+        "Answer in the same language as the question. "
         "If the answer is not in the context, say exactly: "
         f'"{NOT_FOUND}"\n\n'
         f"Context:\n{context}\n\nQuestion: {question}\nAnswer:"
