@@ -32,3 +32,8 @@ search all or selected documents. Citations include the source file and page.
 ## Phase 3 evaluation
 Run `python -m evaluation.run_evaluation`. Results are written to
 `evaluation/reports/results.csv` and `evaluation/reports/report.md`.
+
+## Phase 4 advanced features
+Use the feature modules under `features/` for summarization, key-point extraction,
+document comparison, quiz generation, structured extraction, version diff, OCR,
+cross-encoder reranking, and standalone query rewriting.

@@ -20,6 +20,9 @@ def load_document(path: str | Path) -> list[dict]:
     if suffix == ".docx":
         document = Document(str(source))
         text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        for table in document.tables:
+            rows = [" | ".join(cell.text.strip() for cell in row.cells) for row in table.rows]
+            text += "\n" + "\n".join(rows)
         return [{"page": 1, "text": text}]
     if suffix == ".txt":
         text = source.read_text(encoding="utf-8")

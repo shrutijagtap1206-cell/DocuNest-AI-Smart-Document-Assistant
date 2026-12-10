@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from pypdf import PdfWriter
+from docx import Document
 
 from backend.chunker import chunk_pages
 from backend.document_loader import load_document
@@ -36,3 +37,14 @@ def test_load_pdf_preserves_page_number(tmp_path: Path) -> None:
     writer.write(path)
     pages = load_document(path)
     assert pages == [{"page": 1, "text": ""}]
+
+
+def test_load_docx_table(tmp_path: Path) -> None:
+    path = tmp_path / "sample.docx"
+    document = Document()
+    document.add_table(rows=1, cols=2)
+    document.tables[0].cell(0, 0).text = "Name"
+    document.tables[0].cell(0, 1).text = "Value"
+    document.save(path)
+    pages = load_document(path)
+    assert "Name | Value" in pages[0]["text"]
