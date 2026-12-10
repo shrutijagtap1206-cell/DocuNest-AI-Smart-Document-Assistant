@@ -1,6 +1,6 @@
 # DocuNest-AI Progress
 
-- [ ] Phase 1: Basic PDF assistant
+- [x] Phase 1: Basic PDF assistant
 - [ ] Phase 2: Multi-document intelligence
 - [ ] Phase 3: Evaluation and reliability
 - [ ] Phase 4: Advanced document intelligence

@@ -18,3 +18,9 @@ cp .env.example .env
 ollama pull qwen2.5:1.5b-instruct
 streamlit run app.py
 ```
+
+## Try Phase 1
+1. Start Ollama: `ollama serve`
+2. Pull the model: `ollama pull qwen2.5:1.5b-instruct`
+3. Upload a PDF in the sidebar and press **Process Document**.
+4. Ask a question in the chat. Expand **Show Sources** to verify document/page citations.
