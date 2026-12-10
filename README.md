@@ -41,8 +41,10 @@ Upload multiple PDF, DOCX, or TXT files together. Use **Document Library** to
 search all or selected documents. Citations include the source file and page.
 
 ## Phase 3 evaluation
-Run `python -m evaluation.run_evaluation`. Results are written to
-`evaluation/reports/results.csv` and `evaluation/reports/report.md`.
+After indexing the documents referenced by the evaluation dataset, run
+`python -m evaluation.run_evaluation`. This queries the local RAG pipeline;
+results are written to `evaluation/reports/results.csv` and
+`evaluation/reports/report.md`.
 
 ## Phase 4 advanced features
 Use the feature modules under `features/` for summarization, key-point extraction,

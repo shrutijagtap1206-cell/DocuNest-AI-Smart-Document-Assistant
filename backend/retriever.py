@@ -11,10 +11,10 @@ def retrieve(
     doc_ids: list[str] | None = None,
 ) -> list[dict]:
     """Retrieve grounded chunks, optionally filtering by document IDs."""
-    if store.index.ntotal == 0:
+    if store.index.ntotal == 0 or doc_ids == []:
         return []
     query_vector = embed_texts([query])
-    fetch_count = max(top_k * 5 if doc_ids else top_k, top_k)
+    fetch_count = store.index.ntotal if doc_ids is not None else top_k
     scores, indices = store.search(query_vector, fetch_count)
     if not len(indices):
         return []
@@ -27,7 +27,7 @@ def retrieve(
             "SELECT chunk_id, doc_id, doc_name, page, chunk_index, text "
             f"FROM chunks WHERE chunk_id IN ({placeholders})"
         )
-        if doc_ids:
+        if doc_ids is not None:
             sql += " AND doc_id IN (" + ",".join("?" for _ in doc_ids) + ")"
         params.extend(doc_ids or [])
         rows = con.execute(sql, params).fetchall()

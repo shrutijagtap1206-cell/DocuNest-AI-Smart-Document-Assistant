@@ -120,7 +120,8 @@ if question:
         st.markdown(question)
     with st.chat_message("assistant"):
         try:
-            result = answer_question(question, db, store, doc_ids=selected_ids or None)
+            with st.spinner("Searching your documents and generating an answer..."):
+                result = answer_question(question, db, store, doc_ids=selected_ids)
             st.markdown(result["answer"])
             render_sources(result["sources"])
             st.session_state.messages.append(
