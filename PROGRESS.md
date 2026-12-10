@@ -2,9 +2,9 @@
 
 - [x] Phase 1: Basic PDF assistant
 - [x] Phase 2: Multi-document intelligence
-- [ ] Phase 3: Evaluation and reliability
+- [x] Phase 3: Evaluation and reliability
 - [ ] Phase 4: Advanced document intelligence
 - [ ] Phase 5: Final product and deployment
 - [ ] Phase 6: Extra document analysis
 
-Next step: add the evaluation dataset and metrics pipeline.
+Next step: implement advanced document intelligence features.

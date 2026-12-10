@@ -28,3 +28,7 @@ streamlit run app.py
 ## Phase 2
 Upload multiple PDF, DOCX, or TXT files together. Use **Document Library** to
 search all or selected documents. Citations include the source file and page.
+
+## Phase 3 evaluation
+Run `python -m evaluation.run_evaluation`. Results are written to
+`evaluation/reports/results.csv` and `evaluation/reports/report.md`.

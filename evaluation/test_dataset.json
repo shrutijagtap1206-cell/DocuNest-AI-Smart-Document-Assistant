@@ -1,0 +1,16 @@
+[
+  {
+    "question": "What is the main purpose of the uploaded document?",
+    "expected_answer": "It explains the document's central topic.",
+    "expected_doc": "sample.pdf",
+    "expected_page": 1,
+    "answerable": true
+  },
+  {
+    "question": "What is the color of the moon in this document?",
+    "expected_answer": "",
+    "expected_doc": "",
+    "expected_page": null,
+    "answerable": false
+  }
+]
