@@ -1,13 +1,18 @@
 from pathlib import Path
 import tempfile
 
-import fitz
-import pytesseract
 from PIL import Image
+
+from config.settings import settings
 
 
 def extract_scanned_pdf(path: str | Path) -> list[dict]:
-    """OCR scanned PDF pages with PyMuPDF and Tesseract."""
+    """OCR scanned PDF pages with PyMuPDF and Tesseract when OCR is enabled."""
+    if not settings.enable_ocr:
+        raise RuntimeError("OCR is disabled in the current configuration (ENABLE_OCR=false).")
+    import fitz
+    import pytesseract
+
     document = fitz.open(str(path))
     pages = []
     temp_dir = Path(tempfile.gettempdir())

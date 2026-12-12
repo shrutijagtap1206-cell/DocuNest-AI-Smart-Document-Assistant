@@ -26,6 +26,13 @@ st.set_page_config(page_title="DocuNest-AI", layout="wide")
 st.title("DocuNest-AI")
 st.caption("Local-first grounded document assistant")
 
+if settings.is_demo:
+    st.info("Demo mode: uploads are temporary and deleted when your session ends.")
+    st.warning(
+        "Text from your documents is sent to a third-party LLM provider to generate answers. "
+        "Do not upload confidential documents."
+    )
+
 if "session_id" not in st.session_state:
     if settings.is_demo:
         cleanup_expired_sessions()
@@ -45,6 +52,20 @@ if "conversation_id" not in st.session_state:
     st.session_state.conversation_id = str(uuid.uuid4())
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "question_count" not in st.session_state:
+    st.session_state.question_count = 0
+
+st.sidebar.caption(
+    f"Mode: `{settings.app_mode}` | Provider: `{settings.llm_provider}` | "
+    f"Model: `{settings.llm_model or 'unconfigured'}`"
+)
+if settings.is_demo:
+    st.sidebar.caption(
+        f"Limits: {settings.max_file_mb} MB, {settings.max_pages} pages, "
+        f"{settings.max_docs} docs, {st.session_state.question_count}/{settings.max_questions} questions"
+    )
+    if not settings.llm_api_key or not settings.llm_base_url or not settings.llm_model:
+        st.sidebar.error("Hosted LLM settings are incomplete. Configure secrets to ask questions.")
 
 if st.sidebar.button("New Conversation"):
     st.session_state.conversation_id = str(uuid.uuid4())
@@ -55,6 +76,7 @@ if settings.is_demo and st.sidebar.button("Clear my data"):
     clear_session_data(session_paths)
     st.session_state.conversation_id = str(uuid.uuid4())
     st.session_state.messages = []
+    st.session_state.question_count = 0
     st.rerun()
 
 uploads, process = render_sidebar()
@@ -70,6 +92,9 @@ if process:
                         db,
                         store,
                         upload_dir=session_paths.uploads_dir,
+                        max_file_mb=settings.max_file_mb if settings.is_demo else None,
+                        max_pages=settings.max_pages if settings.is_demo else None,
+                        max_docs=settings.max_docs if settings.is_demo else None,
                     )
                 st.sidebar.success(
                     f"Indexed {result['doc_name']} ({result['chunk_count']} chunks)"
@@ -143,29 +168,37 @@ for message in st.session_state.messages:
 
 question = st.chat_input("Ask a question about the uploaded documents")
 if question:
-    st.session_state.messages.append({"role": "user", "content": question})
-    db.add_chat(st.session_state.conversation_id, "user", question)
-    with st.chat_message("user"):
-        st.markdown(question)
-    with st.chat_message("assistant"):
-        if documents and not selected_ids:
-            st.warning(
-                "No documents are selected. Select at least one document in the Document Library sidebar."
-            )
-        else:
-            try:
-                with st.spinner("Searching your documents and generating an answer..."):
-                    result = answer_question(question, db, store, doc_ids=selected_ids)
-                st.markdown(result["answer"])
-                render_sources(result["sources"])
-                st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": result["answer"],
-                        "sources": result["sources"],
-                    }
+    if settings.is_demo and st.session_state.question_count >= settings.max_questions:
+        st.error(
+            f"Question limit reached ({settings.max_questions} questions per demo session). "
+            "Click 'Clear my data' in the sidebar to start a new session."
+        )
+    else:
+        st.session_state.messages.append({"role": "user", "content": question})
+        db.add_chat(st.session_state.conversation_id, "user", question)
+        with st.chat_message("user"):
+            st.markdown(question)
+        with st.chat_message("assistant"):
+            if documents and not selected_ids:
+                st.warning(
+                    "No documents are selected. Select at least one document in the Document Library sidebar."
                 )
-                db.add_chat(st.session_state.conversation_id, "assistant", result["answer"])
-            except Exception as exc:
-                logger.error("RAG request failed: %s", exc)
-                st.error(f"Error: {exc}")
+            else:
+                try:
+                    if settings.is_demo:
+                        st.session_state.question_count += 1
+                    with st.spinner("Searching your documents and generating an answer..."):
+                        result = answer_question(question, db, store, doc_ids=selected_ids)
+                    st.markdown(result["answer"])
+                    render_sources(result["sources"])
+                    st.session_state.messages.append(
+                        {
+                            "role": "assistant",
+                            "content": result["answer"],
+                            "sources": result["sources"],
+                        }
+                    )
+                    db.add_chat(st.session_state.conversation_id, "assistant", result["answer"])
+                except Exception as exc:
+                    logger.error("RAG request failed: %s", exc)
+                    st.error(f"Error: {exc}")

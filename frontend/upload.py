@@ -14,21 +14,38 @@ def process_document(
     db: Database,
     store: VectorStore,
     upload_dir: Path = UPLOAD_DIR,
+    max_file_mb: int | None = None,
+    max_pages: int | None = None,
+    max_docs: int | None = None,
 ) -> dict:
     """Save, load, chunk, embed and index one uploaded document."""
     suffix = Path(uploaded_file.name).suffix.lower()
     if suffix not in {".pdf", ".docx", ".txt"}:
         raise ValueError(f"Unsupported file type: {suffix}")
-    content = uploaded_file.getbuffer()
-    doc_id = hashlib.sha256(bytes(content)).hexdigest()[:16]
-    existing = {row["doc_id"] for row in db.list_documents()}
+    content = bytes(uploaded_file.getbuffer())
+    if max_file_mb is not None and len(content) > max_file_mb * 1024 * 1024:
+        raise ValueError(f"File '{uploaded_file.name}' exceeds the {max_file_mb} MB limit.")
+
+    doc_id = hashlib.sha256(content).hexdigest()[:16]
+    existing_docs = db.list_documents()
+    existing = {row["doc_id"] for row in existing_docs}
     if doc_id in existing:
         raise ValueError("This document has already been uploaded.")
+    if max_docs is not None and len(existing_docs) >= max_docs:
+        raise ValueError(
+            f"Document limit reached ({max_docs} documents max). Remove a document first."
+        )
 
     upload_dir.mkdir(parents=True, exist_ok=True)
     destination = upload_dir / f"{doc_id}{suffix}"
-    destination.write_bytes(bytes(content))
+    destination.write_bytes(content)
     pages = load_document(destination)
+    if max_pages is not None and len(pages) > max_pages:
+        destination.unlink(missing_ok=True)
+        raise ValueError(
+            f"Document '{uploaded_file.name}' exceeds the {max_pages} page limit "
+            f"(found {len(pages)} pages)."
+        )
     chunks = chunk_pages(
         pages,
         doc_id,
