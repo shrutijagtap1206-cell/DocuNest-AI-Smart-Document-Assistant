@@ -55,10 +55,6 @@ if "messages" not in st.session_state:
 if "question_count" not in st.session_state:
     st.session_state.question_count = 0
 
-st.sidebar.caption(
-    f"Mode: `{settings.app_mode}` | Provider: `{settings.llm_provider}` | "
-    f"Model: `{settings.llm_model or 'unconfigured'}`"
-)
 if settings.is_deploy:
     st.sidebar.caption(
         f"Limits: {settings.max_file_mb} MB, {settings.max_pages} pages, "
