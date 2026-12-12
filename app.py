@@ -26,10 +26,12 @@ st.set_page_config(page_title="DocuNest-AI", layout="wide")
 st.markdown(
     """
     <style>
-    [data-testid="stAppViewContainer"] { background: #f7f8fc; }
+    [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background: #e9edf5;
+    }
     [data-testid="stHeader"] { background: transparent; }
     [data-testid="stSidebar"] {
-        background: #ffffff;
+        background: #f5f6fb;
         border-right: 1px solid #e8ebf2;
     }
     [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
@@ -128,9 +130,23 @@ st.markdown(
         font-size: 0.84rem;
     }
     [data-testid="stChatMessage"] {
-        border: 1px solid #e9ebf2;
+        border: 1px solid #dfe3ed;
         border-radius: 1rem;
         background: #fff;
+        box-shadow: 0 5px 18px #20284a0a;
+    }
+    [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
+        border-color: #d7dcff;
+        background: #edf0ff;
+    }
+    [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) {
+        background: #fff;
+    }
+    [data-testid="stChatInput"] {
+        border: 1px solid #dfe3ed;
+        border-radius: 1rem;
+        background: #fff;
+        box-shadow: 0 6px 22px #20284a12;
     }
     .stButton button { border-radius: 0.7rem; }
     </style>
