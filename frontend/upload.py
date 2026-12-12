@@ -13,6 +13,7 @@ def process_document(
     uploaded_file,
     db: Database,
     store: VectorStore,
+    upload_dir: Path = UPLOAD_DIR,
 ) -> dict:
     """Save, load, chunk, embed and index one uploaded document."""
     suffix = Path(uploaded_file.name).suffix.lower()
@@ -24,7 +25,8 @@ def process_document(
     if doc_id in existing:
         raise ValueError("This document has already been uploaded.")
 
-    destination = UPLOAD_DIR / f"{doc_id}{suffix}"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    destination = upload_dir / f"{doc_id}{suffix}"
     destination.write_bytes(bytes(content))
     pages = load_document(destination)
     chunks = chunk_pages(

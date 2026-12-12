@@ -1,10 +1,17 @@
+import os
 import uuid
 
 import streamlit as st
 
 from backend.rag_pipeline import answer_question
 from backend.logging_setup import configure_logging
+from backend.session_storage import (
+    cleanup_expired_sessions,
+    clear_session_data,
+    get_session_paths,
+)
 from backend.vector_store import VectorStore
+from config.settings import settings
 from database.db import Database
 from frontend.chat import render_sources
 from frontend.document_library import render_document_library
@@ -19,10 +26,19 @@ st.set_page_config(page_title="DocuNest-AI", layout="wide")
 st.title("DocuNest-AI")
 st.caption("Local-first grounded document assistant")
 
-logger = configure_logging("storage")
+if "session_id" not in st.session_state:
+    if settings.is_demo:
+        cleanup_expired_sessions()
+    st.session_state.session_id = str(uuid.uuid4())
 
-db = Database()
-store = VectorStore()
+session_paths = get_session_paths(st.session_state.session_id, settings.is_demo)
+if settings.is_demo and session_paths.root.exists():
+    os.utime(session_paths.root, None)
+
+logger = configure_logging(session_paths.log_dir, enable_file=not settings.is_demo)
+
+db = Database(session_paths.db_path)
+store = VectorStore(session_paths.vector_dir)
 if store.ensure_synced(db):
     logger.info("Rebuilt FAISS index to sync with SQLite chunks.")
 if "conversation_id" not in st.session_state:
@@ -35,6 +51,12 @@ if st.sidebar.button("New Conversation"):
     st.session_state.messages = []
     st.rerun()
 
+if settings.is_demo and st.sidebar.button("Clear my data"):
+    clear_session_data(session_paths)
+    st.session_state.conversation_id = str(uuid.uuid4())
+    st.session_state.messages = []
+    st.rerun()
+
 uploads, process = render_sidebar()
 if process:
     if not uploads:
@@ -43,7 +65,12 @@ if process:
         for uploaded in uploads:
             try:
                 with st.sidebar.status(f"Processing {uploaded.name}"):
-                    result = process_document(uploaded, db, store)
+                    result = process_document(
+                        uploaded,
+                        db,
+                        store,
+                        upload_dir=session_paths.uploads_dir,
+                    )
                 st.sidebar.success(
                     f"Indexed {result['doc_name']} ({result['chunk_count']} chunks)"
                 )

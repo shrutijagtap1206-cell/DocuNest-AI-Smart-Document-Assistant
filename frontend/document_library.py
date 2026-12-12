@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import streamlit as st
 from backend.vector_store import VectorStore
 from database.db import Database
@@ -35,6 +37,8 @@ def render_document_library(documents: list[dict], db: Database, store: VectorSt
         cols[0].caption(doc["doc_name"])
         if cols[1].button("Remove", key=f"remove-{doc['doc_id']}"):
             db.remove_document(doc["doc_id"])
+            if doc.get("file_path"):
+                Path(doc["file_path"]).unlink(missing_ok=True)
             store.rebuild(db)
             st.rerun()
     return selected_ids
