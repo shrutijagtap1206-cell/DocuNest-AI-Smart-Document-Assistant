@@ -1,0 +1,304 @@
+import io
+from pathlib import Path
+import time
+
+from pypdf import PdfWriter
+import pytest
+import requests
+
+from backend.embeddings import embed_texts
+from backend.llm import generate_answer
+from backend.retriever import retrieve
+from backend.session_storage import cleanup_expired_sessions, get_session_paths
+from backend.vector_store import VectorStore
+from config.settings import Settings, load_settings
+from database.db import Database
+from frontend.upload import process_document
+
+
+class _FakeUpload:
+    def __init__(self, name: str, data: bytes) -> None:
+        self.name = name
+        self._data = data
+
+    def getbuffer(self) -> memoryview:
+        return memoryview(self._data)
+
+
+class _MockResponse:
+    def __init__(self, status_code: int, payload: dict, text: str = "") -> None:
+        self.status_code = status_code
+        self._payload = payload
+        self.text = text
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
+
+    def json(self) -> dict:
+        return self._payload
+
+
+def _demo_settings(**overrides) -> Settings:
+    defaults = dict(
+        app_mode="demo",
+        llm_provider="hosted",
+        llm_base_url="https://api.example.com/openai/v1",
+        llm_model="test-model",
+        llm_api_key="test-secret-key",
+        llm_timeout=15,
+        ollama_model="qwen2.5:1.5b-instruct",
+        ollama_base_url="http://localhost:11434",
+        embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+        chunk_size=800,
+        chunk_overlap=100,
+        top_k=4,
+        max_file_mb=20,
+        max_pages=200,
+        max_docs=5,
+        max_questions=30,
+        enable_ocr=False,
+        enable_reranker=False,
+    )
+    defaults.update(overrides)
+    return Settings(**defaults)
+
+
+def test_hosted_provider_success(monkeypatch) -> None:
+    monkeypatch.setattr("backend.llm.settings", _demo_settings())
+    captured = {}
+
+    def _mock_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        captured["timeout"] = timeout
+        return _MockResponse(
+            200,
+            {"choices": [{"message": {"content": "Grounded answer from context."}}]},
+        )
+
+    monkeypatch.setattr("backend.llm.requests.post", _mock_post)
+    answer = generate_answer(
+        [{"doc_name": "doc.txt", "page": 1, "text": "Facts here."}],
+        "What is here?",
+    )
+    assert answer == "Grounded answer from context."
+    assert captured["url"] == "https://api.example.com/openai/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer test-secret-key"
+    assert captured["json"]["model"] == "test-model"
+    assert captured["timeout"] == 15
+
+
+@pytest.mark.parametrize(
+    ("status_code", "payload", "expected"),
+    [
+        (401, {"error": "invalid"}, "401 Unauthorized"),
+        (429, {"error": "rate limit"}, "429"),
+        (503, {"error": "unavailable"}, "503"),
+        (200, {"choices": [{"message": {"content": "   "}}]}, "empty response"),
+    ],
+)
+def test_hosted_provider_error_mapping(monkeypatch, status_code, payload, expected) -> None:
+    monkeypatch.setattr("backend.llm.settings", _demo_settings())
+    monkeypatch.setattr(
+        "backend.llm.requests.post",
+        lambda *_a, **_kw: _MockResponse(status_code, payload),
+    )
+
+    with pytest.raises(RuntimeError, match=expected):
+        generate_answer(
+            [{"doc_name": "doc.txt", "page": 1, "text": "Facts."}],
+            "Question?",
+        )
+
+
+def test_hosted_provider_timeout(monkeypatch) -> None:
+    monkeypatch.setattr("backend.llm.settings", _demo_settings())
+
+    def _timeout(*_a, **_kw):
+        raise requests.Timeout("timed out")
+
+    monkeypatch.setattr("backend.llm.requests.post", _timeout)
+    with pytest.raises(RuntimeError, match="timed out"):
+        generate_answer(
+            [{"doc_name": "doc.txt", "page": 1, "text": "Facts."}],
+            "Question?",
+        )
+
+
+def test_demo_mode_never_calls_localhost(monkeypatch) -> None:
+    called = False
+
+    def _forbid_post(*_a, **_kw):
+        nonlocal called
+        called = True
+        raise AssertionError("HTTP call must not be made to localhost in demo mode")
+
+    monkeypatch.setattr("backend.llm.requests.post", _forbid_post)
+
+    monkeypatch.setattr(
+        "backend.llm.settings",
+        _demo_settings(llm_base_url="http://localhost:11434"),
+    )
+    with pytest.raises(RuntimeError, match="localhost"):
+        generate_answer([{"doc_name": "a.txt", "page": 1, "text": "x"}], "q?")
+    assert not called
+
+    monkeypatch.setattr(
+        "backend.llm.settings",
+        _demo_settings(llm_provider="ollama"),
+    )
+    with pytest.raises(RuntimeError, match="not available in demo mode"):
+        generate_answer([{"doc_name": "a.txt", "page": 1, "text": "x"}], "q?")
+    assert not called
+
+
+def test_settings_precedence_and_no_crash_without_secrets(monkeypatch) -> None:
+    monkeypatch.setattr("config.settings.load_dotenv", lambda **_kw: False)
+    monkeypatch.delenv("APP_MODE", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.setattr("config.settings._load_secrets_mapping", lambda: {})
+
+    defaults = load_settings()
+    assert defaults.app_mode == "local"
+    assert defaults.llm_provider == "ollama"
+    assert defaults.enable_ocr is True
+    assert defaults.enable_reranker is True
+
+    monkeypatch.setenv("APP_MODE", "demo")
+    monkeypatch.setenv("LLM_MODEL", "env-model")
+    from_env = load_settings()
+    assert from_env.app_mode == "demo"
+    assert from_env.llm_provider == "hosted"
+    assert from_env.llm_model == "env-model"
+    assert from_env.enable_ocr is False
+    assert from_env.enable_reranker is False
+
+    monkeypatch.setattr(
+        "config.settings._load_secrets_mapping",
+        lambda: {"LLM_MODEL": "secret-model", "MAX_DOCS": "2"},
+    )
+    from_secrets = load_settings()
+    assert from_secrets.llm_model == "secret-model"
+    assert from_secrets.max_docs == 2
+
+
+def test_two_sessions_are_isolated(tmp_path: Path) -> None:
+    paths_a = get_session_paths("session-a", is_demo=True, demo_root=tmp_path)
+    paths_b = get_session_paths("session-b", is_demo=True, demo_root=tmp_path)
+
+    db_a = Database(paths_a.db_path)
+    store_a = VectorStore(paths_a.vector_dir)
+    db_b = Database(paths_b.db_path)
+    store_b = VectorStore(paths_b.vector_dir)
+
+    process_document(
+        _FakeUpload("alpha.txt", b"Secret token for session A is ALPHA-999."),
+        db_a,
+        store_a,
+        upload_dir=paths_a.uploads_dir,
+    )
+    process_document(
+        _FakeUpload("beta.txt", b"Secret token for session B is BETA-111."),
+        db_b,
+        store_b,
+        upload_dir=paths_b.uploads_dir,
+    )
+
+    assert [d["doc_name"] for d in db_a.list_documents()] == ["alpha.txt"]
+    assert [d["doc_name"] for d in db_b.list_documents()] == ["beta.txt"]
+
+    hits_a = retrieve("What is the secret token?", db_a, store_a, top_k=4)
+    hits_b = retrieve("What is the secret token?", db_b, store_b, top_k=4)
+    assert any("ALPHA-999" in h["text"] for h in hits_a)
+    assert not any("BETA-111" in h["text"] for h in hits_a)
+    assert any("BETA-111" in h["text"] for h in hits_b)
+    assert not any("ALPHA-999" in h["text"] for h in hits_b)
+    assert embed_texts(["hi"]).shape == (1, 384)
+
+
+def test_old_session_folders_are_cleaned_up(tmp_path: Path) -> None:
+    old_dir = tmp_path / "old-session"
+    fresh_dir = tmp_path / "fresh-session"
+    old_dir.mkdir()
+    fresh_dir.mkdir()
+    (old_dir / "doc.txt").write_text("stale", encoding="utf-8")
+
+    now = time.time()
+    old_time = now - 7300
+    import os
+
+    os.utime(old_dir, (old_time, old_time))
+    os.utime(fresh_dir, (now, now))
+
+    removed = cleanup_expired_sessions(demo_root=tmp_path, max_age_seconds=7200, now=now)
+    assert removed == [old_dir]
+    assert not old_dir.exists()
+    assert fresh_dir.exists()
+
+
+def test_demo_file_page_document_and_question_limits(tmp_path: Path) -> None:
+    paths = get_session_paths("limits", is_demo=True, demo_root=tmp_path)
+    db = Database(paths.db_path)
+    store = VectorStore(paths.vector_dir)
+
+    with pytest.raises(ValueError, match="1 MB limit"):
+        process_document(
+            _FakeUpload("big.txt", b"x" * (2 * 1024 * 1024)),
+            db,
+            store,
+            upload_dir=paths.uploads_dir,
+            max_file_mb=1,
+        )
+
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=72, height=72)
+    pdf_buf = io.BytesIO()
+    writer.write(pdf_buf)
+    with pytest.raises(ValueError, match="2 page limit"):
+        process_document(
+            _FakeUpload("three_pages.pdf", pdf_buf.getvalue()),
+            db,
+            store,
+            upload_dir=paths.uploads_dir,
+            max_pages=2,
+        )
+
+    process_document(
+        _FakeUpload("one.txt", b"First document content."),
+        db,
+        store,
+        upload_dir=paths.uploads_dir,
+        max_docs=1,
+    )
+    with pytest.raises(ValueError, match="Document limit reached"):
+        process_document(
+            _FakeUpload("two.txt", b"Second document content."),
+            db,
+            store,
+            upload_dir=paths.uploads_dir,
+            max_docs=1,
+        )
+
+
+def test_demo_question_limit_and_notices_in_app(tmp_path: Path, monkeypatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    demo = _demo_settings(max_questions=1)
+    monkeypatch.setattr("config.settings.settings", demo)
+    monkeypatch.setattr("backend.llm.settings", demo)
+    monkeypatch.setattr("backend.session_storage.get_demo_root", lambda: tmp_path)
+
+    at = AppTest.from_file("app.py", default_timeout=30)
+    at.run()
+
+    assert any("Demo mode: uploads are temporary" in box.value for box in at.info)
+    assert any("third-party LLM provider" in box.value for box in at.warning)
+
+    at.chat_input[0].set_value("First question?").run()
+    assert not any("Question limit reached" in err.value for err in at.error)
+
+    at.chat_input[0].set_value("Second question?").run()
+    assert any("Question limit reached" in err.value for err in at.error)
