@@ -53,7 +53,7 @@ cross-encoder reranking, and standalone query rewriting.
 
 ## Phase 5
 The app includes persistent chat history, document-level filters, document
-removal, logging in `storage/docunest.log`, demo steps, and deployment notes.
+removal, logging in `storage/docunest.log`, deploy-mode notes, and deployment setup.
 
 ## Phase 6
 The **Analyze** sidebar supports sentiment, editable-label classification,
@@ -65,26 +65,29 @@ stored in SQLite and available in the document category filter.
 
 DocuNest-AI supports two runtime modes controlled by `APP_MODE`:
 
-| Setting / Behavior | `APP_MODE=local` (default) | `APP_MODE=demo` (Streamlit Cloud) |
+| Setting / Behavior | `APP_MODE=local` (default) | `APP_MODE=deploy` (Streamlit Cloud) |
 | --- | --- | --- |
 | LLM Provider | `LLM_PROVIDER=ollama` (`http://localhost:11434`) | `LLM_PROVIDER=hosted` (OpenAI-compatible HTTPS `/chat/completions`) |
 | Storage | Persistent `storage/` (`docunest.db`, `uploads/`, `vector_store/`) | Temporary per-session folder `<temp>/docunest/<session_id>/` (auto-cleaned after 2 hours) |
 | OCR / Reranker | `ENABLE_OCR=true`, `ENABLE_RERANKER=true` | `ENABLE_OCR=false`, `ENABLE_RERANKER=false` |
-| Guardrails | None | `MAX_FILE_MB=20`, `MAX_PAGES=200`, `MAX_DOCS=5`, `MAX_QUESTIONS=30` |
+| Guardrails | None | `MAX_FILE_MB=20`, `MAX_PAGES=200`, `MAX_DOCS=5`, `MAX_QUESTIONS=10` |
 
 ### Environment Variables & Secrets Precedence
 Configuration is read in order: `st.secrets` -> environment variables -> `.env` -> defaults.
-- `APP_MODE`: `local` (default) or `demo`
-- `LLM_PROVIDER`: `ollama` (default in local) or `hosted` (default in demo)
+- `APP_MODE`: `local` (default) or `deploy`; any other value raises an error
+- `LLM_PROVIDER`: `ollama` (default in local) or `hosted` (default in deploy)
 - `LLM_BASE_URL`: Hosted OpenAI-compatible base URL (for example `https://api.groq.com/openai/v1`)
 - `LLM_MODEL`: Hosted model ID (or Ollama model locally)
 - `LLM_API_KEY`: Hosted provider API key (never commit this to Git)
 - `LLM_TIMEOUT`: Request timeout in seconds (default `60`)
+- `LLM_MAX_OUTPUT_TOKENS`: Maximum hosted response tokens (default `600`)
+- `LLM_REASONING_EFFORT`: Optional `low`, `medium`, or `high`; empty means not sent
+- `ANALYZE_MAX_CHARS`: Deploy analysis input limit (default `3000`)
 - `OLLAMA_MODEL`, `OLLAMA_BASE_URL`: Local Ollama defaults (`qwen2.5:1.5b-instruct`, `http://localhost:11434`)
 - `EMBEDDING_MODEL`: `sentence-transformers/all-MiniLM-L6-v2`
 - `CHUNK_SIZE` (`800`), `CHUNK_OVERLAP` (`100`), `TOP_K` (`4`)
-- `MAX_FILE_MB` (`20`), `MAX_PAGES` (`200`), `MAX_DOCS` (`5`), `MAX_QUESTIONS` (`30`)
-- `ENABLE_OCR`, `ENABLE_RERANKER`: Feature flags (`true` locally, `false` in demo)
+- `MAX_FILE_MB` (`20`), `MAX_PAGES` (`200`), `MAX_DOCS` (`5`), `MAX_QUESTIONS` (`10`)
+- `ENABLE_OCR`, `ENABLE_RERANKER`: Feature flags (`true` locally, `false` in deploy)
 
 ### Hosted Provider Choice (OpenAI-Compatible)
 The app contains no provider-specific code and works with any OpenAI-compatible `/chat/completions` endpoint.
@@ -94,17 +97,17 @@ The app contains no provider-specific code and works with any OpenAI-compatible 
 ### Secrets Format (`.streamlit/secrets.toml`)
 See [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example). Never commit `.streamlit/secrets.toml`:
 ```toml
-APP_MODE = "demo"
+APP_MODE = "deploy"
 LLM_PROVIDER = "hosted"
-LLM_BASE_URL = "https://<provider-openai-compatible-base-url>"
-LLM_MODEL = "<model-id>"
-LLM_API_KEY = "<your-api-key>"
+LLM_BASE_URL = "https://api.groq.com/openai/v1"
+LLM_MODEL = "openai/gpt-oss-20b"
+LLM_API_KEY = "<paste-your-groq-key-here>"
 ```
 
-### Local Demo Mode Check
+### Local Deploy-Mode Check
 ```bash
 # Windows PowerShell
-$env:APP_MODE="demo"
+$env:APP_MODE="deploy"
 $env:LLM_PROVIDER="hosted"
 $env:LLM_BASE_URL="https://api.groq.com/openai/v1"
 $env:LLM_MODEL="openai/gpt-oss-20b"
@@ -119,12 +122,13 @@ python -m streamlit run app.py
 4. Open **Advanced settings**, select **Python 3.11**, and paste your secrets TOML (with your real `LLM_API_KEY`) into **Secrets**.
 5. Click **Deploy** and open **Manage app** to monitor build and startup logs (`requirements.txt` uses the PyTorch CPU wheel index to keep the image small).
 
-### Known Cloud Demo Limits
+### Known Cloud Deploy Limits
 - **Idle sleep**: Streamlit Community Cloud apps sleep after inactivity and take a few seconds to wake up.
 - **Limited memory**: Community Cloud containers have limited RAM; the CPU embedding model is shared via `st.cache_resource` and reranker/OCR are disabled by default.
 - **Temporary storage**: Uploads, SQLite, and FAISS indexes live only in per-session temp folders and are deleted on restart or after 2 hours of inactivity.
 - **LLM quota & rate limits**: Free hosted tiers enforce strict requests/tokens-per-minute and daily limits (`429` errors).
-- **Privacy**: In demo mode, retrieved document excerpts are sent to the configured third-party LLM provider; do not upload confidential documents.
+- **Shared free quota**: Groq limits are shared by all visitors.
+- **Privacy**: In deploy mode, document excerpts are sent to the configured third-party LLM provider; do not upload confidential documents.
 
 ### Development Dependencies
 Install test and lint tools locally with:

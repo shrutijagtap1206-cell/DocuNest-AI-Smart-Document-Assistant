@@ -1,6 +1,7 @@
 from urllib.parse import urlparse
 
 import requests
+import time
 
 from config.settings import settings
 
@@ -31,8 +32,8 @@ def _call_ollama(prompt: str) -> str:
     """Send a prompt to local Ollama and raise RuntimeError with real error details."""
     base_url = (settings.ollama_base_url or "http://localhost:11434").rstrip("/")
     model = settings.ollama_model
-    if settings.is_demo:
-        raise RuntimeError("Ollama localhost calls are disabled in demo mode.")
+    if settings.is_deploy:
+        raise RuntimeError("Ollama localhost calls are disabled in deploy mode.")
     url = f"{base_url}/api/generate"
     try:
         response = requests.post(
@@ -80,9 +81,9 @@ def _call_hosted(messages: list[dict[str, str]]) -> str:
         raise RuntimeError(
             "Missing LLM_BASE_URL. Configure an OpenAI-compatible endpoint URL."
         )
-    if settings.is_demo and _is_localhost_url(base_url):
+    if settings.is_deploy and _is_localhost_url(base_url):
         raise RuntimeError(
-            "Demo mode cannot use a localhost LLM_BASE_URL. Configure a hosted HTTPS endpoint."
+            "Deploy mode cannot use a localhost LLM_BASE_URL. Configure a hosted HTTPS endpoint."
         )
     if not model:
         raise RuntimeError("Missing LLM_MODEL. Configure a hosted model ID.")
@@ -96,21 +97,42 @@ def _call_hosted(messages: list[dict[str, str]]) -> str:
         "model": model,
         "messages": messages,
         "temperature": 0.1,
+        "max_tokens": settings.llm_max_output_tokens,
     }
-    try:
-        response = requests.post(
+    if settings.llm_reasoning_effort:
+        body["reasoning_effort"] = settings.llm_reasoning_effort
+
+    def _post() -> requests.Response:
+        return requests.post(
             url,
             headers=headers,
             json=body,
             timeout=settings.llm_timeout,
         )
+
+    try:
+        response = _post()
         if response.status_code == 401:
             raise RuntimeError(
                 "Hosted LLM authentication failed (401 Unauthorized). Check LLM_API_KEY."
             )
         if response.status_code == 429:
+            retry_after = getattr(response, "headers", {}).get("Retry-After", "0")
+            try:
+                delay = min(max(float(retry_after), 0), 5)
+            except (TypeError, ValueError):
+                delay = 0
+            if delay:
+                time.sleep(delay)
+            response = _post()
+            if response.status_code == 429:
+                raise RuntimeError(
+                    "The free AI quota is busy or used up. Try again in a minute."
+                )
+        if response.status_code == 413:
             raise RuntimeError(
-                "Hosted LLM rate limit or quota exceeded (429). Wait a moment and try again."
+                "This request is too large for the free AI quota. "
+                "Try a shorter question or a smaller document."
             )
         if response.status_code >= 500:
             raise RuntimeError(
@@ -149,9 +171,9 @@ def _call_hosted(messages: list[dict[str, str]]) -> str:
 
 
 def _active_provider() -> str:
-    if settings.is_demo and settings.llm_provider == "ollama":
+    if settings.is_deploy and settings.llm_provider == "ollama":
         raise RuntimeError(
-            "Ollama provider is not available in demo mode. Set LLM_PROVIDER=hosted."
+            "Ollama provider is not available in deploy mode. Set LLM_PROVIDER=hosted."
         )
     return settings.llm_provider
 

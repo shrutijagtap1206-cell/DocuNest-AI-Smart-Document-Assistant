@@ -62,12 +62,15 @@ class Settings:
     max_pages: int
     max_docs: int
     max_questions: int
+    llm_max_output_tokens: int
+    llm_reasoning_effort: str
+    analyze_max_chars: int
     enable_ocr: bool
     enable_reranker: bool
 
     @property
-    def is_demo(self) -> bool:
-        return self.app_mode == "demo"
+    def is_deploy(self) -> bool:
+        return self.app_mode == "deploy"
 
 
 def load_settings() -> Settings:
@@ -75,22 +78,31 @@ def load_settings() -> Settings:
     load_dotenv(override=False)
     secrets = _load_secrets_mapping()
     app_mode = _get_config("APP_MODE", "local", secrets).strip().lower()
-    if app_mode not in {"local", "demo"}:
-        app_mode = "local"
-    is_demo = app_mode == "demo"
+    if app_mode not in {"local", "deploy"}:
+        raise ValueError("APP_MODE must be 'local' or 'deploy'")
+    is_deploy = app_mode == "deploy"
 
     ollama_model = _get_config("OLLAMA_MODEL", "qwen2.5:1.5b-instruct", secrets)
     ollama_base_url = _get_config("OLLAMA_BASE_URL", "http://localhost:11434", secrets)
 
     llm_provider = _get_config(
-        "LLM_PROVIDER", "hosted" if is_demo else "ollama", secrets
+        "LLM_PROVIDER", "hosted" if is_deploy else "ollama", secrets
     ).strip().lower()
     llm_base_url = _get_config(
-        "LLM_BASE_URL", "" if is_demo else ollama_base_url, secrets
+        "LLM_BASE_URL",
+        "https://api.groq.com/openai/v1" if is_deploy else ollama_base_url,
+        secrets,
     )
     llm_model = _get_config(
-        "LLM_MODEL", "" if is_demo else ollama_model, secrets
+        "LLM_MODEL",
+        "openai/gpt-oss-20b" if is_deploy else ollama_model,
+        secrets,
     )
+    reasoning_effort = _get_config(
+        "LLM_REASONING_EFFORT", "", secrets
+    ).strip().lower()
+    if reasoning_effort not in {"", "low", "medium", "high"}:
+        reasoning_effort = ""
 
     return Settings(
         app_mode=app_mode,
@@ -110,14 +122,19 @@ def load_settings() -> Settings:
         max_file_mb=_get_int("MAX_FILE_MB", 20, secrets),
         max_pages=_get_int("MAX_PAGES", 200, secrets),
         max_docs=_get_int("MAX_DOCS", 5, secrets),
-        max_questions=_get_int("MAX_QUESTIONS", 30, secrets),
-        enable_ocr=_get_bool("ENABLE_OCR", not is_demo, secrets),
-        enable_reranker=_get_bool("ENABLE_RERANKER", not is_demo, secrets),
+        max_questions=_get_int("MAX_QUESTIONS", 10 if is_deploy else 0, secrets),
+        llm_max_output_tokens=_get_int("LLM_MAX_OUTPUT_TOKENS", 600, secrets),
+        llm_reasoning_effort=reasoning_effort,
+        analyze_max_chars=_get_int(
+            "ANALYZE_MAX_CHARS", 3000 if is_deploy else 0, secrets
+        ),
+        enable_ocr=_get_bool("ENABLE_OCR", not is_deploy, secrets),
+        enable_reranker=_get_bool("ENABLE_RERANKER", not is_deploy, secrets),
     )
 
 
 settings = load_settings()
 
-if not settings.is_demo:
+if not settings.is_deploy:
     for directory in (STORAGE_DIR, UPLOAD_DIR, VECTOR_DIR):
         directory.mkdir(parents=True, exist_ok=True)

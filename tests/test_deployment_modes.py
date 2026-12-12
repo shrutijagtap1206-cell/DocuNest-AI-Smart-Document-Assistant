@@ -26,10 +26,17 @@ class _FakeUpload:
 
 
 class _MockResponse:
-    def __init__(self, status_code: int, payload: dict, text: str = "") -> None:
+    def __init__(
+        self,
+        status_code: int,
+        payload: dict,
+        text: str = "",
+        headers: dict | None = None,
+    ) -> None:
         self.status_code = status_code
         self._payload = payload
         self.text = text
+        self.headers = headers or {}
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
@@ -39,9 +46,9 @@ class _MockResponse:
         return self._payload
 
 
-def _demo_settings(**overrides) -> Settings:
+def _deploy_settings(**overrides) -> Settings:
     defaults = dict(
-        app_mode="demo",
+        app_mode="deploy",
         llm_provider="hosted",
         llm_base_url="https://api.example.com/openai/v1",
         llm_model="test-model",
@@ -57,6 +64,9 @@ def _demo_settings(**overrides) -> Settings:
         max_pages=200,
         max_docs=5,
         max_questions=30,
+        llm_max_output_tokens=600,
+        llm_reasoning_effort="",
+        analyze_max_chars=3000,
         enable_ocr=False,
         enable_reranker=False,
     )
@@ -65,7 +75,10 @@ def _demo_settings(**overrides) -> Settings:
 
 
 def test_hosted_provider_success(monkeypatch) -> None:
-    monkeypatch.setattr("backend.llm.settings", _demo_settings())
+    monkeypatch.setattr(
+        "backend.llm.settings",
+        _deploy_settings(llm_reasoning_effort="low"),
+    )
     captured = {}
 
     def _mock_post(url, headers=None, json=None, timeout=None):
@@ -87,6 +100,8 @@ def test_hosted_provider_success(monkeypatch) -> None:
     assert captured["url"] == "https://api.example.com/openai/v1/chat/completions"
     assert captured["headers"]["Authorization"] == "Bearer test-secret-key"
     assert captured["json"]["model"] == "test-model"
+    assert captured["json"]["reasoning_effort"] == "low"
+    assert captured["json"]["max_tokens"] == 600
     assert captured["timeout"] == 15
 
 
@@ -100,7 +115,7 @@ def test_hosted_provider_success(monkeypatch) -> None:
     ],
 )
 def test_hosted_provider_error_mapping(monkeypatch, status_code, payload, expected) -> None:
-    monkeypatch.setattr("backend.llm.settings", _demo_settings())
+    monkeypatch.setattr("backend.llm.settings", _deploy_settings())
     monkeypatch.setattr(
         "backend.llm.requests.post",
         lambda *_a, **_kw: _MockResponse(status_code, payload),
@@ -114,7 +129,7 @@ def test_hosted_provider_error_mapping(monkeypatch, status_code, payload, expect
 
 
 def test_hosted_provider_timeout(monkeypatch) -> None:
-    monkeypatch.setattr("backend.llm.settings", _demo_settings())
+    monkeypatch.setattr("backend.llm.settings", _deploy_settings())
 
     def _timeout(*_a, **_kw):
         raise requests.Timeout("timed out")
@@ -127,19 +142,50 @@ def test_hosted_provider_timeout(monkeypatch) -> None:
         )
 
 
-def test_demo_mode_never_calls_localhost(monkeypatch) -> None:
+def test_invalid_app_mode_raises(monkeypatch) -> None:
+    monkeypatch.setattr("config.settings.load_dotenv", lambda **_kw: False)
+    monkeypatch.setattr("config.settings._load_secrets_mapping", lambda: {})
+    monkeypatch.setenv("APP_MODE", "staging")
+
+    with pytest.raises(ValueError, match="APP_MODE must be 'local' or 'deploy'"):
+        load_settings()
+
+
+def test_429_retries_once_and_413_message(monkeypatch) -> None:
+    monkeypatch.setattr("backend.llm.settings", _deploy_settings())
+    calls = {"count": 0}
+
+    def _rate_limited(*_a, **_kw):
+        calls["count"] += 1
+        return _MockResponse(429, {"error": "limited"}, headers={"Retry-After": "0"})
+
+    monkeypatch.setattr("backend.llm.requests.post", _rate_limited)
+    monkeypatch.setattr("backend.llm.time.sleep", lambda _delay: None)
+    with pytest.raises(RuntimeError, match="free AI quota is busy"):
+        generate_answer([{"doc_name": "d.txt", "page": 1, "text": "Facts"}], "q?")
+    assert calls["count"] == 2
+
+    monkeypatch.setattr(
+        "backend.llm.requests.post",
+        lambda *_a, **_kw: _MockResponse(413, {"error": "too large"}),
+    )
+    with pytest.raises(RuntimeError, match="too large for the free AI quota"):
+        generate_answer([{"doc_name": "d.txt", "page": 1, "text": "Facts"}], "q?")
+
+
+def test_deploy_mode_never_calls_localhost(monkeypatch) -> None:
     called = False
 
     def _forbid_post(*_a, **_kw):
         nonlocal called
         called = True
-        raise AssertionError("HTTP call must not be made to localhost in demo mode")
+        raise AssertionError("HTTP call must not be made to localhost in deploy mode")
 
     monkeypatch.setattr("backend.llm.requests.post", _forbid_post)
 
     monkeypatch.setattr(
         "backend.llm.settings",
-        _demo_settings(llm_base_url="http://localhost:11434"),
+        _deploy_settings(llm_base_url="http://localhost:11434"),
     )
     with pytest.raises(RuntimeError, match="localhost"):
         generate_answer([{"doc_name": "a.txt", "page": 1, "text": "x"}], "q?")
@@ -147,9 +193,9 @@ def test_demo_mode_never_calls_localhost(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "backend.llm.settings",
-        _demo_settings(llm_provider="ollama"),
+        _deploy_settings(llm_provider="ollama"),
     )
-    with pytest.raises(RuntimeError, match="not available in demo mode"):
+    with pytest.raises(RuntimeError, match="not available in deploy mode"):
         generate_answer([{"doc_name": "a.txt", "page": 1, "text": "x"}], "q?")
     assert not called
 
@@ -166,10 +212,10 @@ def test_settings_precedence_and_no_crash_without_secrets(monkeypatch) -> None:
     assert defaults.enable_ocr is True
     assert defaults.enable_reranker is True
 
-    monkeypatch.setenv("APP_MODE", "demo")
+    monkeypatch.setenv("APP_MODE", "deploy")
     monkeypatch.setenv("LLM_MODEL", "env-model")
     from_env = load_settings()
-    assert from_env.app_mode == "demo"
+    assert from_env.app_mode == "deploy"
     assert from_env.llm_provider == "hosted"
     assert from_env.llm_model == "env-model"
     assert from_env.enable_ocr is False
@@ -185,8 +231,8 @@ def test_settings_precedence_and_no_crash_without_secrets(monkeypatch) -> None:
 
 
 def test_two_sessions_are_isolated(tmp_path: Path) -> None:
-    paths_a = get_session_paths("session-a", is_demo=True, demo_root=tmp_path)
-    paths_b = get_session_paths("session-b", is_demo=True, demo_root=tmp_path)
+    paths_a = get_session_paths("session-a", is_deploy=True, deploy_root=tmp_path)
+    paths_b = get_session_paths("session-b", is_deploy=True, deploy_root=tmp_path)
 
     db_a = Database(paths_a.db_path)
     store_a = VectorStore(paths_a.vector_dir)
@@ -232,14 +278,14 @@ def test_old_session_folders_are_cleaned_up(tmp_path: Path) -> None:
     os.utime(old_dir, (old_time, old_time))
     os.utime(fresh_dir, (now, now))
 
-    removed = cleanup_expired_sessions(demo_root=tmp_path, max_age_seconds=7200, now=now)
+    removed = cleanup_expired_sessions(deploy_root=tmp_path, max_age_seconds=7200, now=now)
     assert removed == [old_dir]
     assert not old_dir.exists()
     assert fresh_dir.exists()
 
 
-def test_demo_file_page_document_and_question_limits(tmp_path: Path) -> None:
-    paths = get_session_paths("limits", is_demo=True, demo_root=tmp_path)
+def test_deploy_file_page_document_and_question_limits(tmp_path: Path) -> None:
+    paths = get_session_paths("limits", is_deploy=True, deploy_root=tmp_path)
     db = Database(paths.db_path)
     store = VectorStore(paths.vector_dir)
 
@@ -283,18 +329,18 @@ def test_demo_file_page_document_and_question_limits(tmp_path: Path) -> None:
         )
 
 
-def test_demo_question_limit_and_notices_in_app(tmp_path: Path, monkeypatch) -> None:
+def test_deploy_question_limit_and_notices_in_app(tmp_path: Path, monkeypatch) -> None:
     from streamlit.testing.v1 import AppTest
 
-    demo = _demo_settings(max_questions=1)
-    monkeypatch.setattr("config.settings.settings", demo)
-    monkeypatch.setattr("backend.llm.settings", demo)
-    monkeypatch.setattr("backend.session_storage.get_demo_root", lambda: tmp_path)
+    deploy = _deploy_settings(max_questions=1)
+    monkeypatch.setattr("config.settings.settings", deploy)
+    monkeypatch.setattr("backend.llm.settings", deploy)
+    monkeypatch.setattr("backend.session_storage.get_deploy_root", lambda: tmp_path)
 
     at = AppTest.from_file("app.py", default_timeout=30)
     at.run()
 
-    assert any("Demo mode: uploads are temporary" in box.value for box in at.info)
+    assert any("Deploy mode: uploads are temporary" in box.value for box in at.info)
     assert any("third-party LLM provider" in box.value for box in at.warning)
 
     at.chat_input[0].set_value("First question?").run()

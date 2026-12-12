@@ -16,18 +16,18 @@ class SessionPaths:
     log_dir: Path
 
 
-def get_demo_root() -> Path:
-    """Return the system temporary root directory for demo session data."""
+def get_deploy_root() -> Path:
+    """Return the system temporary root directory for deploy session data."""
     return Path(tempfile.gettempdir()) / "docunest"
 
 
 def get_session_paths(
     session_id: str | None = None,
-    is_demo: bool = False,
-    demo_root: Path | None = None,
+    is_deploy: bool = False,
+    deploy_root: Path | None = None,
 ) -> SessionPaths:
-    """Return storage paths for local mode (persistent) or demo mode (per-session temp)."""
-    if not is_demo:
+    """Return storage paths for local mode (persistent) or deploy mode (per-session temp)."""
+    if not is_deploy:
         paths = SessionPaths(
             root=STORAGE_DIR,
             uploads_dir=UPLOAD_DIR,
@@ -37,9 +37,9 @@ def get_session_paths(
         )
     else:
         if not session_id:
-            raise ValueError("session_id is required in demo mode.")
+            raise ValueError("session_id is required in deploy mode.")
         safe_id = Path(session_id).name
-        root = (demo_root or get_demo_root()) / safe_id
+        root = (deploy_root or get_deploy_root()) / safe_id
         paths = SessionPaths(
             root=root,
             uploads_dir=root / "uploads",
@@ -53,12 +53,12 @@ def get_session_paths(
 
 
 def cleanup_expired_sessions(
-    demo_root: Path | None = None,
+    deploy_root: Path | None = None,
     max_age_seconds: int = 7200,
     now: float | None = None,
 ) -> list[Path]:
     """Delete temporary session folders older than max_age_seconds."""
-    root = demo_root or get_demo_root()
+    root = deploy_root or get_deploy_root()
     if not root.exists():
         return []
     current_time = time.time() if now is None else now

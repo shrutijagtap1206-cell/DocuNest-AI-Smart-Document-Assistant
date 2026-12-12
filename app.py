@@ -26,23 +26,23 @@ st.set_page_config(page_title="DocuNest-AI", layout="wide")
 st.title("DocuNest-AI")
 st.caption("Local-first grounded document assistant")
 
-if settings.is_demo:
-    st.info("Demo mode: uploads are temporary and deleted when your session ends.")
+if settings.is_deploy:
+    st.info("Deploy mode: uploads are temporary and deleted when your session ends.")
     st.warning(
         "Text from your documents is sent to a third-party LLM provider to generate answers. "
         "Do not upload confidential documents."
     )
 
 if "session_id" not in st.session_state:
-    if settings.is_demo:
+    if settings.is_deploy:
         cleanup_expired_sessions()
     st.session_state.session_id = str(uuid.uuid4())
 
-session_paths = get_session_paths(st.session_state.session_id, settings.is_demo)
-if settings.is_demo and session_paths.root.exists():
+session_paths = get_session_paths(st.session_state.session_id, settings.is_deploy)
+if settings.is_deploy and session_paths.root.exists():
     os.utime(session_paths.root, None)
 
-logger = configure_logging(session_paths.log_dir, enable_file=not settings.is_demo)
+logger = configure_logging(session_paths.log_dir, enable_file=not settings.is_deploy)
 
 db = Database(session_paths.db_path)
 store = VectorStore(session_paths.vector_dir)
@@ -59,7 +59,7 @@ st.sidebar.caption(
     f"Mode: `{settings.app_mode}` | Provider: `{settings.llm_provider}` | "
     f"Model: `{settings.llm_model or 'unconfigured'}`"
 )
-if settings.is_demo:
+if settings.is_deploy:
     st.sidebar.caption(
         f"Limits: {settings.max_file_mb} MB, {settings.max_pages} pages, "
         f"{settings.max_docs} docs, {st.session_state.question_count}/{settings.max_questions} questions"
@@ -72,7 +72,7 @@ if st.sidebar.button("New Conversation"):
     st.session_state.messages = []
     st.rerun()
 
-if settings.is_demo and st.sidebar.button("Clear my data"):
+if settings.is_deploy and st.sidebar.button("Clear my data"):
     clear_session_data(session_paths)
     st.session_state.conversation_id = str(uuid.uuid4())
     st.session_state.messages = []
@@ -92,9 +92,9 @@ if process:
                         db,
                         store,
                         upload_dir=session_paths.uploads_dir,
-                        max_file_mb=settings.max_file_mb if settings.is_demo else None,
-                        max_pages=settings.max_pages if settings.is_demo else None,
-                        max_docs=settings.max_docs if settings.is_demo else None,
+                        max_file_mb=settings.max_file_mb if settings.is_deploy else None,
+                        max_pages=settings.max_pages if settings.is_deploy else None,
+                        max_docs=settings.max_docs if settings.is_deploy else None,
                     )
                 st.sidebar.success(
                     f"Indexed {result['doc_name']} ({result['chunk_count']} chunks)"
@@ -106,6 +106,8 @@ documents = db.list_documents()
 selected_ids = render_document_library(documents, db, store)
 
 st.sidebar.subheader("Analyze")
+if settings.is_deploy:
+    st.sidebar.caption("Deploy mode analyses only the first part of the document.")
 analysis = st.sidebar.selectbox("Analysis", ["None", "Sentiment", "Classify", "Translate"])
 analysis_doc_name = st.sidebar.selectbox(
     "Document",
@@ -168,9 +170,9 @@ for message in st.session_state.messages:
 
 question = st.chat_input("Ask a question about the uploaded documents")
 if question:
-    if settings.is_demo and st.session_state.question_count >= settings.max_questions:
+    if settings.is_deploy and st.session_state.question_count >= settings.max_questions:
         st.error(
-            f"Question limit reached ({settings.max_questions} questions per demo session). "
+            f"Question limit reached ({settings.max_questions} questions per deploy session). "
             "Click 'Clear my data' in the sidebar to start a new session."
         )
     else:
@@ -185,7 +187,7 @@ if question:
                 )
             else:
                 try:
-                    if settings.is_demo:
+                    if settings.is_deploy:
                         st.session_state.question_count += 1
                     with st.spinner("Searching your documents and generating an answer..."):
                         result = answer_question(question, db, store, doc_ids=selected_ids)

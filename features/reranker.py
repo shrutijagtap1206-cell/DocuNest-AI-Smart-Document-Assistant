@@ -1,18 +1,5 @@
-from functools import lru_cache
-from typing import TYPE_CHECKING
-
+from backend.reranker import get_reranker
 from config.settings import settings
-
-if TYPE_CHECKING:
-    from sentence_transformers import CrossEncoder
-
-
-@lru_cache(maxsize=1)
-def get_reranker() -> "CrossEncoder":
-    """Load cross-encoder reranker lazily once."""
-    from sentence_transformers import CrossEncoder
-
-    return CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device="cpu")
 
 
 def rerank(query: str, chunks: list[dict], top_n: int = 4) -> list[dict]:

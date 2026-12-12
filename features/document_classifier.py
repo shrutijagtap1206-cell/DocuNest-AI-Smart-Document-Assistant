@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 
 from backend.llm import generate_text
+from config.settings import settings
 
 
 class ClassificationResult(BaseModel):
@@ -11,6 +12,8 @@ class ClassificationResult(BaseModel):
 
 def classify_document(text: str, labels: list[str]) -> ClassificationResult:
     """Classify a document into a user-editable label list."""
+    if settings.is_deploy:
+        text = text[: settings.analyze_max_chars]
     prompt = (
         "Classify the document into exactly one category from this list: "
         f"{labels}. Return JSON with category, confidence (0 to 1), and reason.\n\n"

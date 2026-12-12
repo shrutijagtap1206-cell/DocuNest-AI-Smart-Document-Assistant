@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def configure_logging(log_dir: str | Path, enable_file: bool = True) -> logging.Logger:
-    """Configure application logger (file-backed locally, stream-only in demo mode)."""
+    """Configure application logger (file-backed locally, stream-only in deploy mode)."""
     logger = logging.getLogger("docunest")
     logger.setLevel(logging.INFO)
     if not logger.handlers:

@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 
 from backend.llm import generate_text
+from config.settings import settings
 
 
 class TranslatedPage(BaseModel):
@@ -17,10 +18,17 @@ class TranslationResult(BaseModel):
 def translate_pages(pages: list[dict], language: str) -> TranslationResult:
     """Translate page text chunk by chunk while preserving page references."""
     translated = []
+    remaining = settings.analyze_max_chars if settings.is_deploy else None
     for page in pages:
+        if remaining is not None and remaining <= 0:
+            break
+        page_text = page["text"]
+        if remaining is not None:
+            page_text = page_text[:remaining]
+            remaining -= len(page_text)
         chunks = [
-            page["text"][offset : offset + 3000]
-            for offset in range(0, max(1, len(page["text"])), 3000)
+            page_text[offset : offset + 3000]
+            for offset in range(0, max(1, len(page_text)), 3000)
         ]
         parts = []
         for chunk in chunks:
