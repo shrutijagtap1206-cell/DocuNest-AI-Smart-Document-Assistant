@@ -1,8 +1,6 @@
 from pathlib import Path
 import tempfile
 
-from PIL import Image
-
 from config.settings import settings
 
 
@@ -10,6 +8,7 @@ def extract_scanned_pdf(path: str | Path) -> list[dict]:
     """OCR scanned PDF pages with PyMuPDF and Tesseract when OCR is enabled."""
     if not settings.enable_ocr:
         raise RuntimeError("OCR is disabled in the current configuration (ENABLE_OCR=false).")
+    from PIL import Image
     import fitz
     import pytesseract
 
