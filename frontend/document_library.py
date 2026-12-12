@@ -1,3 +1,4 @@
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -33,9 +34,16 @@ def render_document_library(documents: list[dict], db: Database, store: VectorSt
         ]
 
     for doc in documents:
-        cols = st.sidebar.columns([4, 1])
-        cols[0].caption(doc["doc_name"])
-        if cols[1].button("Remove", key=f"remove-{doc['doc_id']}"):
+        doc_name = escape(doc["doc_name"], quote=True)
+        st.sidebar.markdown(
+            f'<div class="document-name" title="{doc_name}">{doc_name}</div>',
+            unsafe_allow_html=True,
+        )
+        if st.sidebar.button(
+            "Remove",
+            key=f"remove-{doc['doc_id']}",
+            use_container_width=True,
+        ):
             db.remove_document(doc["doc_id"])
             if doc.get("file_path"):
                 Path(doc["file_path"]).unlink(missing_ok=True)

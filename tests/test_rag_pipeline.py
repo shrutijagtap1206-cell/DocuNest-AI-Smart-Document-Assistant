@@ -5,11 +5,55 @@ import requests
 
 from backend.chunker import chunk_pages
 from backend.embeddings import embed_texts
-from backend.llm import NOT_FOUND, generate_answer
+from backend.llm import (
+    CONTEXT_TOKEN_BUDGET,
+    NOT_FOUND,
+    _build_context,
+    _estimate_tokens,
+    generate_answer,
+)
 from backend.rag_pipeline import answer_question
 from backend.retriever import retrieve
 from backend.vector_store import VectorStore
 from database.db import Database
+
+
+def test_context_uses_file_labels_and_stays_within_token_budget() -> None:
+    context = _build_context(
+        [
+            {
+                "doc_name": "report.pdf",
+                "page": 7,
+                "text": "Revenue target details. " * 2500,
+            },
+            {
+                "doc_name": "minutes.docx",
+                "page": 2,
+                "text": "Additional details.",
+            },
+        ]
+    )
+
+    assert "[File: report.pdf | page 7]" in context
+    assert _estimate_tokens(context) <= CONTEXT_TOKEN_BUDGET
+
+
+def test_local_grounded_prompt_prioritizes_latest_conflicts(monkeypatch) -> None:
+    captured = {}
+    monkeypatch.setattr("backend.llm._active_provider", lambda: "ollama")
+    monkeypatch.setattr(
+        "backend.llm._call_ollama",
+        lambda prompt: captured.setdefault("prompt", prompt) or "answer",
+    )
+
+    generate_answer(
+        [{"doc_name": "minutes.docx", "page": 2, "text": "The latest value is 72 hours."}],
+        "What is the latest value?",
+    )
+
+    assert "[File: minutes.docx | page 2]" in captured["prompt"]
+    assert "prefer the most recent source by effective date, version number, or meeting date" in captured["prompt"]
+    assert "state the older value as well" in captured["prompt"]
 
 
 def test_index_sample_text_and_retrieve_answer(tmp_path: Path, monkeypatch) -> None:

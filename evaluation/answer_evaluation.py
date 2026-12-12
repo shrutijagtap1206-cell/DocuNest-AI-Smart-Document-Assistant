@@ -1,6 +1,43 @@
 import re
 
 
+def answer_correctness(answer: str, expected_facts: list[list[str]]) -> float:
+    """Score the share of required answer facts found in a generated answer."""
+    if not expected_facts:
+        return 0.0
+
+    answer_numbers = {
+        number.replace(",", "").rstrip("%")
+        for number in re.findall(r"(?<!\w)\d[\d,]*(?:\.\d+)?%?", answer)
+    }
+    answer_words = set(re.findall(r"[a-z]+", answer.lower()))
+    matched = 0
+    for alternatives in expected_facts:
+        if any(
+            _fact_matches(answer_numbers, answer_words, alternative)
+            for alternative in alternatives
+        ):
+            matched += 1
+    return matched / len(expected_facts)
+
+
+def _fact_matches(
+    answer_numbers: set[str],
+    answer_words: set[str],
+    fact: str,
+) -> bool:
+    fact_numbers = {
+        number.replace(",", "").rstrip("%")
+        for number in re.findall(r"(?<!\w)\d[\d,]*(?:\.\d+)?%?", fact)
+    }
+    fact_words = set(re.findall(r"[a-z]+", fact.lower()))
+    return (
+        (not fact_numbers or fact_numbers.issubset(answer_numbers))
+        and (not fact_words or fact_words.issubset(answer_words))
+        and bool(fact_numbers or fact_words)
+    )
+
+
 def token_overlap(answer: str, context: str) -> float:
     def tokens(text: str) -> set[str]:
         return set(re.findall(r"[a-z0-9]+", text.lower()))

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from backend.llm import generate_text
+from backend.llm import ANALYSIS_MAX_OUTPUT_TOKENS, generate_text
 from config.settings import settings
 
 
@@ -37,6 +37,11 @@ def translate_pages(pages: list[dict], language: str) -> TranslationResult:
                 "Preserve paragraph structure and return only translated text.\n\n"
                 + chunk
             )
-            parts.append(generate_text(prompt).strip())
+            parts.append(
+                generate_text(
+                    prompt,
+                    max_output_tokens=ANALYSIS_MAX_OUTPUT_TOKENS,
+                ).strip()
+            )
         translated.append(TranslatedPage(page=int(page["page"]), text="\n".join(parts)))
     return TranslationResult(language=language, pages=translated)

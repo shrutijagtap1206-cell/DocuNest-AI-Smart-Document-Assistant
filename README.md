@@ -81,13 +81,16 @@ Configuration is read in order: `st.secrets` -> environment variables -> `.env` 
 - `LLM_API_KEY`: Hosted provider API key (never commit this to Git)
 - `LLM_TIMEOUT`: Request timeout in seconds (default `60`)
 - `LLM_MAX_OUTPUT_TOKENS`: Maximum hosted response tokens (default `600`)
-- `LLM_REASONING_EFFORT`: Optional `low`, `medium`, or `high`; empty means not sent
+- `LLM_REASONING_EFFORT`: `low`, `medium`, or `high`; defaults to `low` for `openai/gpt-oss` models
 - `ANALYZE_MAX_CHARS`: Deploy analysis input limit (default `3000`)
 - `OLLAMA_MODEL`, `OLLAMA_BASE_URL`: Local Ollama defaults (`qwen2.5:1.5b-instruct`, `http://localhost:11434`)
 - `EMBEDDING_MODEL`: `sentence-transformers/all-MiniLM-L6-v2`
-- `CHUNK_SIZE` (`800`), `CHUNK_OVERLAP` (`100`), `TOP_K` (`4`)
+- `CHUNK_SIZE` (`800`), `CHUNK_OVERLAP` (`100`), `TOP_K` (`8`)
 - `MAX_FILE_MB` (`20`), `MAX_PAGES` (`200`), `MAX_DOCS` (`5`), `MAX_QUESTIONS` (`10`)
 - `ENABLE_OCR`, `ENABLE_RERANKER`: Feature flags (`true` locally, `false` in deploy)
+
+### Document Analysis tools
+Choose a document and an operation in the sidebar: **Sentiment** summarizes tone with page-cited quotes, **Classify** assigns and saves a category from your labels, and **Translate** translates the document page by page. Hosted sentiment and classification request JSON output; GPT-OSS uses low reasoning effort by default, and analysis calls allow up to 1,200 output tokens.
 
 ### Hosted Provider Choice (OpenAI-Compatible)
 The app contains no provider-specific code and works with any OpenAI-compatible `/chat/completions` endpoint.
@@ -129,6 +132,15 @@ python -m streamlit run app.py
 - **LLM quota & rate limits**: Free hosted tiers enforce strict requests/tokens-per-minute and daily limits (`429` errors).
 - **Shared free quota**: Groq limits are shared by all visitors.
 - **Privacy**: In deploy mode, document excerpts are sent to the configured third-party LLM provider; do not upload confidential documents.
+
+### Retrieval Evaluation
+For the TOP_K, chunk-size, and document-diversity comparison, first index local copies of the evaluation documents while running in local mode with Ollama. Then run:
+```powershell
+$env:APP_MODE="local"
+$env:LLM_PROVIDER="ollama"
+python -m evaluation.run_retrieval_matrix
+```
+The matrix writes its measured hit-rate@k and answer-correctness table to `evaluation/reports/retrieval_matrix.md`. Public app uploads are isolated per session and are not available to this local evaluation runner.
 
 ### Development Dependencies
 Install test and lint tools locally with:

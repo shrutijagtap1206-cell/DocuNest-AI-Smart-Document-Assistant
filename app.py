@@ -129,6 +129,15 @@ st.markdown(
         color: #515875;
         font-size: 0.84rem;
     }
+    .document-name {
+        overflow: hidden;
+        margin: 0.55rem 0 0.25rem;
+        color: #343951;
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
     [data-testid="stChatMessage"] {
         border: 1px solid #dfe3ed;
         border-radius: 1rem;

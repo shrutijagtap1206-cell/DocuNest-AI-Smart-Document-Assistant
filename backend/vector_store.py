@@ -35,7 +35,7 @@ class VectorStore:
         faiss.write_index(self.index, str(self.index_path))
         return list(range(start, start + len(vectors)))
 
-    def search(self, query_vector: np.ndarray, top_k: int = 4) -> tuple[np.ndarray, np.ndarray]:
+    def search(self, query_vector: np.ndarray, top_k: int = 8) -> tuple[np.ndarray, np.ndarray]:
         if self.index.ntotal == 0:
             return np.empty((0,), dtype="float32"), np.empty((0,), dtype="int64")
         scores, indices = self.index.search(query_vector, min(top_k, self.index.ntotal))

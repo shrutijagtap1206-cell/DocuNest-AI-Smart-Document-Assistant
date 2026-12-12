@@ -12,5 +12,45 @@
     "expected_doc": "",
     "expected_page": null,
     "answerable": false
+  },
+  {
+    "question": "How much higher is the 2027 revenue target than 2025 revenue?",
+    "expected_answer": "The 2027 target is Rs 2,10,00,000 versus Rs 1,84,50,000 in 2025, about 13.8% higher.",
+    "expected_docs": [
+      "SLH_Board_Minutes_Nov2026.docx",
+      "SLH_Annual_Report_2025.pdf"
+    ],
+    "expected_answer_facts": [
+      ["2,10,00,000", "21,000,000"],
+      ["1,84,50,000", "18,450,000"],
+      ["13.8%", "13.82%"]
+    ],
+    "answerable": true,
+    "matrix_case": true
+  },
+  {
+    "question": "How many centres does SLH have now?",
+    "expected_answer": "Seven centres; Pimpri opened on 5 Sep 2026.",
+    "expected_docs": ["SLH_Board_Minutes_Nov2026.docx"],
+    "expected_answer_facts": [
+      ["seven", "7"],
+      ["Pimpri"],
+      ["5 Sep 2026", "5 September 2026", "September 5, 2026"]
+    ],
+    "answerable": true,
+    "matrix_case": true
+  },
+  {
+    "question": "What is the free-cancellation window now, and from 1 Feb 2027?",
+    "expected_answer": "The free-cancellation window is 48 hours now and 72 hours from 1 Feb 2027; version 1 stated 24 hours.",
+    "expected_docs": [],
+    "expected_answer_facts": [
+      ["48 hours"],
+      ["72 hours"],
+      ["24 hours"],
+      ["1 Feb 2027", "1 February 2027", "February 1, 2027"]
+    ],
+    "answerable": true,
+    "matrix_case": true
   }
 ]

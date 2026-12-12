@@ -98,8 +98,11 @@ def load_settings() -> Settings:
         "openai/gpt-oss-20b" if is_deploy else ollama_model,
         secrets,
     )
+    reasoning_default = (
+        "low" if llm_model.lower().startswith("openai/gpt-oss") else ""
+    )
     reasoning_effort = _get_config(
-        "LLM_REASONING_EFFORT", "", secrets
+        "LLM_REASONING_EFFORT", reasoning_default, secrets
     ).strip().lower()
     if reasoning_effort not in {"", "low", "medium", "high"}:
         reasoning_effort = ""
@@ -118,7 +121,7 @@ def load_settings() -> Settings:
         ),
         chunk_size=_get_int("CHUNK_SIZE", 800, secrets),
         chunk_overlap=_get_int("CHUNK_OVERLAP", 100, secrets),
-        top_k=_get_int("TOP_K", 4, secrets),
+        top_k=_get_int("TOP_K", 8, secrets),
         max_file_mb=_get_int("MAX_FILE_MB", 20, secrets),
         max_pages=_get_int("MAX_PAGES", 200, secrets),
         max_docs=_get_int("MAX_DOCS", 5, secrets),

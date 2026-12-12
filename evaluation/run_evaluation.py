@@ -9,6 +9,7 @@ from backend.vector_store import VectorStore
 from config.settings import settings
 from database.db import Database
 from evaluation.answer_evaluation import (
+    answer_correctness,
     answer_relevancy,
     citation_correctness,
     faithfulness,
@@ -52,38 +53,57 @@ def run(
     contexts = []
 
     for item in dataset:
-        expected_doc = item["expected_doc"]
-        relevant = {f"{expected_doc}:{item['expected_page']}"} if item["answerable"] else set()
+        expected_docs = item.get("expected_docs")
+        if expected_docs is None:
+            expected_doc = item.get("expected_doc", "")
+            expected_docs = [expected_doc] if expected_doc else []
+        expected_doc = item.get("expected_doc", "")
+        expected_page = item.get("expected_page")
+        relevant = set(expected_docs) if item["answerable"] else set()
         start = time.perf_counter()
         result = answer_question(item["question"], db, store, top_k=settings.top_k)
         latency = time.perf_counter() - start
         answer = result["answer"]
         sources = result["sources"]
-        retrieved = [f"{source['doc_name']}:{source['page']}" for source in sources]
+        retrieved = [source["doc_name"] for source in sources]
+        retrieved_docs = set(retrieved)
         context = "\n".join(source["text"] for source in sources)
-        relevance_sets.append(relevant)
-        rankings.append(retrieved)
+        if relevant:
+            relevance_sets.append(relevant)
+            rankings.append(retrieved)
+        if expected_doc and expected_page is not None:
+            citation_score = citation_correctness(sources, expected_doc, expected_page)
+        elif expected_docs:
+            citation_score = len(set(expected_docs) & retrieved_docs) / len(set(expected_docs))
+        else:
+            citation_score = None
         answers.append(answer)
         contexts.append(context)
         rows.append(
             {
                 "question": item["question"],
-                "context_precision": context_precision(relevant, retrieved),
-                "context_recall": context_recall(relevant, retrieved),
+                "context_precision": context_precision(relevant, retrieved) if relevant else None,
+                "context_recall": context_recall(relevant, retrieved) if relevant else None,
+                "expected_source_recall": (
+                    len(set(expected_docs) & retrieved_docs) / len(set(expected_docs))
+                    if expected_docs else None
+                ),
                 "faithfulness": faithfulness(answer, context),
                 "answer_relevancy": answer_relevancy(answer, item["expected_answer"]),
-                "citation_correctness": citation_correctness(
-                    sources, expected_doc, item["expected_page"]
+                "answer_correctness": (
+                    answer_correctness(answer, item["expected_answer_facts"])
+                    if item.get("expected_answer_facts") else None
                 ),
+                "citation_correctness": citation_score,
                 "latency_seconds": latency,
                 "chunk_size": settings.chunk_size,
                 "top_k": settings.top_k,
+                "hit_rate@k": float(bool(relevant.intersection(retrieved))),
             }
         )
 
     frame = pd.DataFrame(rows)
     frame["hallucination_rate"] = unsupported_answer_rate(answers, contexts)
-    frame["hit_rate@k"] = hit_rate_at_k(relevance_sets, rankings)
     frame["mrr"] = mean_reciprocal_rank(relevance_sets, rankings)
     report_dir.mkdir(parents=True, exist_ok=True)
     csv_path = report_dir / "results.csv"
@@ -96,9 +116,10 @@ def run(
         frame.to_markdown(index=False),
         "",
         "## Summary",
-        f"- Retrieval hit-rate@k: {frame['hit_rate@k'].iloc[0]:.3f}",
-        f"- Mean reciprocal rank: {frame['mrr'].iloc[0]:.3f}",
-        f"- Unsupported-answer rate: {frame['hallucination_rate'].iloc[0]:.3f}",
+        f"- Retrieval hit-rate@k: {hit_rate_at_k(relevance_sets, rankings):.3f}",
+        f"- Mean reciprocal rank: {frame['mrr'].mean():.3f}",
+        f"- Unsupported-answer rate: {frame['hallucination_rate'].mean():.3f}",
+        f"- Answer correctness: {frame['answer_correctness'].mean():.3f}",
     ]
     (report_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return csv_path

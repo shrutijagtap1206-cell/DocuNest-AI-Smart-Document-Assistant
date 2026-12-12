@@ -11,9 +11,17 @@ def answer_question(
     store: VectorStore,
     top_k: int | None = None,
     doc_ids: list[str] | None = None,
+    diverse: bool = True,
 ) -> dict:
     """Run retrieval and generation and return answer plus sources."""
-    sources = retrieve(question, db, store, top_k or settings.top_k, doc_ids)
+    sources = retrieve(
+        question,
+        db,
+        store,
+        top_k or settings.top_k,
+        doc_ids,
+        diverse=diverse,
+    )
     if not sources:
         return {
             "answer": "I could not find this in the document.",

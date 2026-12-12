@@ -7,7 +7,7 @@ import pytest
 import requests
 
 from backend.embeddings import embed_texts
-from backend.llm import generate_answer
+from backend.llm import generate_answer, generate_text
 from backend.retriever import retrieve
 from backend.session_storage import cleanup_expired_sessions, get_session_paths
 from backend.vector_store import VectorStore
@@ -105,6 +105,68 @@ def test_hosted_provider_success(monkeypatch) -> None:
     assert captured["timeout"] == 15
 
 
+def test_hosted_analysis_uses_larger_output_budget(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "backend.llm.settings",
+        _deploy_settings(llm_reasoning_effort="low"),
+    )
+    captured = {}
+
+    def _mock_post(_url, headers=None, json=None, timeout=None):
+        captured["body"] = json
+        return _MockResponse(200, {"choices": [{"message": {"content": "Analysis result."}}]})
+
+    monkeypatch.setattr("backend.llm.requests.post", _mock_post)
+
+    result = generate_text(
+        "Analyze this document.",
+        max_output_tokens=1200,
+        json_mode=True,
+    )
+
+    assert result == "Analysis result."
+    assert captured["body"]["max_tokens"] == 1200
+    assert captured["body"]["reasoning_effort"] == "low"
+    assert captured["body"]["response_format"] == {"type": "json_object"}
+
+
+def test_hosted_empty_response_explains_output_limit(monkeypatch) -> None:
+    monkeypatch.setattr("backend.llm.settings", _deploy_settings())
+    monkeypatch.setattr(
+        "backend.llm.requests.post",
+        lambda *_args, **_kwargs: _MockResponse(
+            200,
+            {
+                "choices": [
+                    {"message": {"content": ""}, "finish_reason": "length"}
+                ]
+            },
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="output limit was reached"):
+        generate_text("Analyze this document.")
+
+
+def test_ollama_analysis_requests_json_format(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "backend.llm.settings",
+        _deploy_settings(app_mode="local", llm_provider="ollama"),
+    )
+    captured = {}
+
+    def _mock_post(_url, json=None, timeout=None):
+        captured["body"] = json
+        return _MockResponse(200, {"response": '{"tone":"neutral"}'})
+
+    monkeypatch.setattr("backend.llm.requests.post", _mock_post)
+
+    result = generate_text("Analyze this document.", json_mode=True)
+
+    assert result == '{"tone":"neutral"}'
+    assert captured["body"]["format"] == "json"
+
+
 @pytest.mark.parametrize(
     ("status_code", "payload", "expected"),
     [
@@ -149,6 +211,16 @@ def test_invalid_app_mode_raises(monkeypatch) -> None:
 
     with pytest.raises(ValueError, match="APP_MODE must be 'local' or 'deploy'"):
         load_settings()
+
+
+def test_gpt_oss_defaults_to_low_reasoning_effort(monkeypatch) -> None:
+    monkeypatch.setattr("config.settings.load_dotenv", lambda **_kwargs: False)
+    monkeypatch.setattr("config.settings._load_secrets_mapping", lambda: {})
+    monkeypatch.setenv("APP_MODE", "deploy")
+    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.delenv("LLM_REASONING_EFFORT", raising=False)
+
+    assert load_settings().llm_reasoning_effort == "low"
 
 
 def test_429_retries_once_and_413_message(monkeypatch) -> None:
@@ -204,6 +276,7 @@ def test_settings_precedence_and_no_crash_without_secrets(monkeypatch) -> None:
     monkeypatch.setattr("config.settings.load_dotenv", lambda **_kw: False)
     monkeypatch.delenv("APP_MODE", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("TOP_K", raising=False)
     monkeypatch.setattr("config.settings._load_secrets_mapping", lambda: {})
 
     defaults = load_settings()
@@ -211,15 +284,18 @@ def test_settings_precedence_and_no_crash_without_secrets(monkeypatch) -> None:
     assert defaults.llm_provider == "ollama"
     assert defaults.enable_ocr is True
     assert defaults.enable_reranker is True
+    assert defaults.top_k == 8
 
     monkeypatch.setenv("APP_MODE", "deploy")
     monkeypatch.setenv("LLM_MODEL", "env-model")
+    monkeypatch.setenv("TOP_K", "6")
     from_env = load_settings()
     assert from_env.app_mode == "deploy"
     assert from_env.llm_provider == "hosted"
     assert from_env.llm_model == "env-model"
     assert from_env.enable_ocr is False
     assert from_env.enable_reranker is False
+    assert from_env.top_k == 6
 
     monkeypatch.setattr(
         "config.settings._load_secrets_mapping",

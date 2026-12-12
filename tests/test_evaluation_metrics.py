@@ -4,7 +4,7 @@ import pytest
 
 from backend.vector_store import VectorStore
 from database.db import Database
-from evaluation.answer_evaluation import faithfulness
+from evaluation.answer_evaluation import answer_correctness, faithfulness
 from evaluation.retrieval_metrics import context_precision, context_recall, mean_reciprocal_rank
 from evaluation.run_evaluation import run
 
@@ -17,6 +17,15 @@ def test_retrieval_metrics() -> None:
 
 def test_faithfulness_supported_text() -> None:
     assert faithfulness("red apples", "The basket contains red apples.") > 0
+
+
+def test_answer_correctness_matches_formatted_numbers_and_fact_alternatives() -> None:
+    score = answer_correctness(
+        "The 2027 target is Rs 2,10,00,000, about 13.8% higher than 2025.",
+        [["21000000", "2,10,00,000"], ["13.8%"]],
+    )
+
+    assert score == 1.0
 
 
 def test_evaluation_requires_a_real_index(tmp_path) -> None:
