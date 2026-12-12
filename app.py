@@ -23,14 +23,174 @@ from features.translator import translate_pages
 
 
 st.set_page_config(page_title="DocuNest-AI", layout="wide")
-st.title("DocuNest-AI")
-st.caption("Local-first grounded document assistant")
+st.markdown(
+    """
+    <style>
+    [data-testid="stAppViewContainer"] { background: #f7f8fc; }
+    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stSidebar"] {
+        background: #ffffff;
+        border-right: 1px solid #e8ebf2;
+    }
+    [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+        padding-top: 1.25rem;
+    }
+    .main .block-container {
+        max-width: 1320px;
+        padding-top: 2rem;
+        padding-bottom: 4rem;
+    }
+    h1, h2, h3 { letter-spacing: -0.035em; }
+    .workspace-hero {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin: 0.25rem 0 1.5rem;
+    }
+    .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 3.25rem;
+        height: 3.25rem;
+        flex: 0 0 3.25rem;
+        border-radius: 1rem;
+        background: linear-gradient(135deg, #5b62e8, #7976f2);
+        color: #fff;
+        font-size: 1.5rem;
+        font-weight: 750;
+        box-shadow: 0 8px 20px #5b62e833;
+    }
+    .workspace-hero h1 {
+        margin: 0;
+        color: #171a2b;
+        font-size: clamp(1.75rem, 3vw, 2.45rem);
+        line-height: 1.15;
+    }
+    .workspace-hero p { margin: 0.35rem 0 0; color: #687087; }
+    .sidebar-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        margin: 0.1rem 0 1rem;
+    }
+    .sidebar-brand .brand-mark {
+        width: 2.5rem;
+        height: 2.5rem;
+        flex-basis: 2.5rem;
+        border-radius: 0.75rem;
+        font-size: 1.1rem;
+    }
+    .eyebrow {
+        color: #6269d9;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+    }
+    .privacy-card, .empty-card {
+        border: 1px solid #e7e9f2;
+        border-radius: 1rem;
+        background: #fff;
+        box-shadow: 0 8px 28px #20284a0a;
+    }
+    .privacy-card {
+        display: flex;
+        gap: 0.85rem;
+        align-items: flex-start;
+        margin: 0 0 1.75rem;
+        padding: 1rem 1.15rem;
+    }
+    .privacy-dot {
+        width: 0.6rem;
+        height: 0.6rem;
+        flex: 0 0 0.6rem;
+        margin-top: 0.35rem;
+        border-radius: 50%;
+        background: #7a7ee8;
+    }
+    .privacy-card strong { display: block; color: #272b42; }
+    .privacy-card p { margin: 0.2rem 0 0; color: #697087; font-size: 0.88rem; }
+    .empty-card { padding: clamp(1.5rem, 4vw, 2.75rem); text-align: center; }
+    .empty-card h2 { margin: 0.45rem 0; color: #20233a; }
+    .empty-card p { max-width: 36rem; margin: 0.5rem auto; color: #697087; }
+    .empty-steps {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 1.25rem;
+    }
+    .empty-steps span {
+        padding: 0.45rem 0.75rem;
+        border: 1px solid #e8eaf2;
+        border-radius: 999px;
+        color: #515875;
+        font-size: 0.84rem;
+    }
+    [data-testid="stChatMessage"] {
+        border: 1px solid #e9ebf2;
+        border-radius: 1rem;
+        background: #fff;
+    }
+    .stButton button { border-radius: 0.7rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+st.markdown(
+    """
+    <div class="workspace-hero">
+      <div class="brand-mark">D</div>
+      <div>
+        <div class="eyebrow">DOCUNEST AI WORKSPACE</div>
+        <h1>Make sense of every document.</h1>
+        <p>Upload your files, ask questions, and explore answers grounded in your documents.</p>
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 if settings.is_deploy:
-    st.info("Deploy mode: uploads are temporary and deleted when your session ends.")
-    st.warning(
-        "Text from your documents is sent to a third-party LLM provider to generate answers. "
-        "Do not upload confidential documents."
+    st.markdown(
+        """
+        <div class="privacy-card">
+          <div class="privacy-dot"></div>
+          <div>
+            <strong>Temporary workspace</strong>
+            <p>Uploads are deleted when your session ends. Document text is sent to a
+            third-party AI provider to answer questions. Do not upload confidential files.</p>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+elif settings.llm_provider == "hosted":
+    st.markdown(
+        """
+        <div class="privacy-card">
+          <div class="privacy-dot"></div>
+          <div>
+            <strong>Hosted AI is enabled</strong>
+            <p>Document text is sent to your configured AI provider to answer questions.
+            Do not upload confidential files.</p>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+else:
+    st.markdown(
+        """
+        <div class="privacy-card">
+          <div class="privacy-dot"></div>
+          <div>
+            <strong>Your local workspace</strong>
+            <p>Documents are stored in this app's local storage and questions use your configured model.</p>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
 if "session_id" not in st.session_state:
@@ -55,6 +215,16 @@ if "messages" not in st.session_state:
 if "question_count" not in st.session_state:
     st.session_state.question_count = 0
 
+st.sidebar.markdown(
+    """
+    <div class="sidebar-brand">
+      <div class="brand-mark">D</div>
+      <div><strong>DocuNest</strong><br><span>Document workspace</span></div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
 if settings.is_deploy:
     st.sidebar.caption(
         f"Limits: {settings.max_file_mb} MB, {settings.max_pages} pages, "
@@ -63,7 +233,7 @@ if settings.is_deploy:
     if not settings.llm_api_key or not settings.llm_base_url or not settings.llm_model:
         st.sidebar.error("Hosted LLM settings are incomplete. Configure secrets to ask questions.")
 
-if st.sidebar.button("New Conversation"):
+if st.sidebar.button("New chat"):
     st.session_state.conversation_id = str(uuid.uuid4())
     st.session_state.messages = []
     st.rerun()
@@ -101,9 +271,9 @@ if process:
 documents = db.list_documents()
 selected_ids = render_document_library(documents, db, store)
 
-st.sidebar.subheader("Analyze")
+st.sidebar.subheader("Document tools")
 if settings.is_deploy:
-    st.sidebar.caption("Deploy mode analyses only the first part of the document.")
+    st.sidebar.caption("Long documents are analyzed from the beginning of the file.")
 analysis = st.sidebar.selectbox("Analysis", ["None", "Sentiment", "Classify", "Translate"])
 analysis_doc_name = st.sidebar.selectbox(
     "Document",
@@ -157,6 +327,29 @@ if analysis != "None" and analysis_doc_name:
                 st.sidebar.warning(result.warning)
             except Exception as exc:
                 st.sidebar.error(str(exc))
+
+if not st.session_state.messages:
+    if documents:
+        empty_title = "Your documents are ready"
+        empty_text = "Ask a question to find details, compare information, or get a concise explanation."
+        empty_step = "Choose documents in the sidebar"
+    else:
+        empty_title = "Start with a document"
+        empty_text = "Add a PDF, DOCX, or TXT file from the sidebar, then ask questions and explore cited answers."
+        empty_step = "Upload a file"
+    st.markdown(
+        f"""
+        <div class="empty-card">
+          <div class="eyebrow">YOUR AI DOCUMENT ASSISTANT</div>
+          <h2>{empty_title}</h2>
+          <p>{empty_text}</p>
+          <div class="empty-steps">
+            <span>{empty_step}</span><span>Ask in natural language</span><span>Review cited answers</span>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):

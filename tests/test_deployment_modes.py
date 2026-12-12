@@ -340,8 +340,9 @@ def test_deploy_question_limit_and_notices_in_app(tmp_path: Path, monkeypatch) -
     at = AppTest.from_file("app.py", default_timeout=30)
     at.run()
 
-    assert any("Deploy mode: uploads are temporary" in box.value for box in at.info)
-    assert any("third-party LLM provider" in box.value for box in at.warning)
+    assert any("Temporary workspace" in block.value for block in at.markdown)
+    assert any("Do not upload confidential files" in block.value for block in at.markdown)
+    assert any("Make sense of every document." in block.value for block in at.markdown)
 
     at.chat_input[0].set_value("First question?").run()
     assert not any("Question limit reached" in err.value for err in at.error)

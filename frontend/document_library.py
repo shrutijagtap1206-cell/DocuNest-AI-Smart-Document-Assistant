@@ -8,11 +8,11 @@ from database.db import Database
 def render_document_library(documents: list[dict], db: Database, store: VectorStore) -> list[str]:
     if not documents:
         return []
-    st.sidebar.subheader("Document Library")
+    st.sidebar.subheader("Your documents")
     id_to_name = {doc["doc_id"]: doc["doc_name"] for doc in documents}
     all_ids = [doc["doc_id"] for doc in documents]
     selected_ids = st.sidebar.multiselect(
-        "Search selected documents",
+        "Use these documents in chat",
         all_ids,
         default=all_ids,
         format_func=lambda doc_id: id_to_name.get(doc_id, doc_id),
