@@ -29,7 +29,7 @@ st.markdown(
     [data-testid="stAppViewContainer"], [data-testid="stMain"] {
         background: #e9edf5;
     }
-    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stHeader"] { display: none; }
     [data-testid="stSidebar"] {
         background: #f5f6fb;
         border-right: 1px solid #e8ebf2;
@@ -133,7 +133,11 @@ st.markdown(
         border: 1px solid #dfe3ed;
         border-radius: 1rem;
         background: #fff;
+        color: #20233a;
         box-shadow: 0 5px 18px #20284a0a;
+    }
+    [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {
+        color: #20233a;
     }
     [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
         border-color: #d7dcff;
@@ -147,6 +151,15 @@ st.markdown(
         border-radius: 1rem;
         background: #fff;
         box-shadow: 0 6px 22px #20284a12;
+    }
+    [data-testid="stChatInput"] textarea {
+        color: #20233a;
+        -webkit-text-fill-color: #20233a;
+    }
+    [data-testid="stChatInput"] textarea::placeholder {
+        color: #687087;
+        -webkit-text-fill-color: #687087;
+        opacity: 1;
     }
     .stButton button { border-radius: 0.7rem; }
     </style>
