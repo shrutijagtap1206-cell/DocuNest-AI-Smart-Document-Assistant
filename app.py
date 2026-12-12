@@ -23,6 +23,8 @@ logger = configure_logging("storage")
 
 db = Database()
 store = VectorStore()
+if store.ensure_synced(db):
+    logger.info("Rebuilt FAISS index to sync with SQLite chunks.")
 if "conversation_id" not in st.session_state:
     st.session_state.conversation_id = str(uuid.uuid4())
 if "messages" not in st.session_state:
@@ -119,19 +121,24 @@ if question:
     with st.chat_message("user"):
         st.markdown(question)
     with st.chat_message("assistant"):
-        try:
-            with st.spinner("Searching your documents and generating an answer..."):
-                result = answer_question(question, db, store, doc_ids=selected_ids)
-            st.markdown(result["answer"])
-            render_sources(result["sources"])
-            st.session_state.messages.append(
-                {
-                    "role": "assistant",
-                    "content": result["answer"],
-                    "sources": result["sources"],
-                }
+        if documents and not selected_ids:
+            st.warning(
+                "No documents are selected. Select at least one document in the Document Library sidebar."
             )
-            db.add_chat(st.session_state.conversation_id, "assistant", result["answer"])
-        except RuntimeError as exc:
-            logger.error("RAG request failed: %s", exc)
-            st.error(str(exc))
+        else:
+            try:
+                with st.spinner("Searching your documents and generating an answer..."):
+                    result = answer_question(question, db, store, doc_ids=selected_ids)
+                st.markdown(result["answer"])
+                render_sources(result["sources"])
+                st.session_state.messages.append(
+                    {
+                        "role": "assistant",
+                        "content": result["answer"],
+                        "sources": result["sources"],
+                    }
+                )
+                db.add_chat(st.session_state.conversation_id, "assistant", result["answer"])
+            except Exception as exc:
+                logger.error("RAG request failed: %s", exc)
+                st.error(f"Error: {exc}")

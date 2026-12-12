@@ -65,6 +65,24 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def get_chunk_stats(self, doc_ids: list[str] | None = None) -> tuple[int, int | None]:
+        """Return (chunk_count, max_chunk_id) across all or selected documents."""
+        with self.connection() as con:
+            if doc_ids is None:
+                row = con.execute(
+                    "SELECT COUNT(*) AS cnt, MAX(chunk_id) AS max_id FROM chunks"
+                ).fetchone()
+            elif not doc_ids:
+                return 0, None
+            else:
+                placeholders = ",".join("?" for _ in doc_ids)
+                row = con.execute(
+                    f"SELECT COUNT(*) AS cnt, MAX(chunk_id) AS max_id "
+                    f"FROM chunks WHERE doc_id IN ({placeholders})",
+                    [str(doc_id) for doc_id in doc_ids],
+                ).fetchone()
+        return int(row["cnt"]), row["max_id"]
+
     def list_documents(self) -> list[dict]:
         with self.connection() as con:
             rows = con.execute(

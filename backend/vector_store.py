@@ -15,8 +15,17 @@ class VectorStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.index_path = self.directory / "index.faiss"
         self.index = faiss.IndexFlatIP(384)
-        if self.index_path.exists():
+        if self.index_path.exists() and self.index_path.stat().st_size > 0:
             self.index = faiss.read_index(str(self.index_path))
+
+    def ensure_synced(self, db: Database) -> bool:
+        """Rebuild FAISS index if SQLite chunk count or IDs are out of sync."""
+        chunk_count, max_chunk_id = db.get_chunk_stats()
+        expected_ntotal = (max_chunk_id + 1) if max_chunk_id is not None else 0
+        if chunk_count == self.index.ntotal and expected_ntotal == self.index.ntotal:
+            return False
+        self.rebuild(db)
+        return True
 
     def add(self, vectors: np.ndarray) -> list[int]:
         if vectors.ndim != 2 or vectors.shape[1] != 384:

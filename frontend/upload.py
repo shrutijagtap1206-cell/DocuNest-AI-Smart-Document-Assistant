@@ -43,6 +43,12 @@ def process_document(
     for chunk, chunk_id in zip(chunks, chunk_ids, strict=True):
         chunk["chunk_id"] = chunk_id
 
-    db.add_document(doc_id, uploaded_file.name, suffix.lstrip("."), str(destination))
-    db.add_chunks(chunks)
+    try:
+        db.add_document(doc_id, uploaded_file.name, suffix.lstrip("."), str(destination))
+        db.add_chunks(chunks)
+    except Exception:
+        db.remove_document(doc_id)
+        store.rebuild(db)
+        destination.unlink(missing_ok=True)
+        raise
     return {"doc_id": doc_id, "doc_name": uploaded_file.name, "chunk_count": len(chunks)}
