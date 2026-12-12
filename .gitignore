@@ -1,5 +1,6 @@
 # Virtual environments
 .venv/
+.venv*
 venv/
 env/
 
@@ -7,6 +8,7 @@ env/
 .env
 .env.*
 !.env.example
+.streamlit/secrets.toml
 
 # Python
 __pycache__/
