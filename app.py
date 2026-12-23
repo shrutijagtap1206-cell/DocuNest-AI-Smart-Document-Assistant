@@ -129,14 +129,20 @@ st.markdown(
         color: #515875;
         font-size: 0.84rem;
     }
-    .document-name {
-        overflow: hidden;
-        margin: 0.55rem 0 0.25rem;
+    [data-testid="stSidebar"] [data-testid="stCheckbox"] {
+        width: 100%;
+        margin: 0.6rem 0 0.2rem;
+        padding: 0.55rem 0.65rem;
+        border: 1px solid #e3e6f0;
+        border-radius: 0.65rem;
+        background: #fff;
+    }
+    [data-testid="stSidebar"] [data-testid="stCheckbox"] label {
+        width: 100%;
         color: #343951;
         font-size: 0.85rem;
         font-weight: 600;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
     }
     [data-testid="stChatMessage"] {
         border: 1px solid #dfe3ed;
